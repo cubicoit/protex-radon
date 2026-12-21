@@ -5,6 +5,7 @@
  * Version: 0.1.0
  * Requires PHP: 8.0
  * Text Domain: gestionale
+ *  author: cubico.it@gmail.com
  */
 
 defined('ABSPATH') || exit;
