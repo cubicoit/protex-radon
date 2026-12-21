@@ -1,0 +1,35 @@
+:root{
+  --sfondo:#f2f4f3; --carta:#fff; --testo:#18262b; --tenue:#566469; --linea:#d3dbdc;
+  --accento:#1c5d6b; --accento-testo:#fff; --errore:#a3201a; --errore-sf:#fde7e5; --avviso-sf:#fff1cf; --avviso:#6b4600;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root{--sfondo:#0f1719; --carta:#172123; --testo:#e6eeef; --tenue:#98a9ad; --linea:#2a393c;
+        --accento:#6cc3d2; --accento-testo:#062228; --errore:#ff9b93; --errore-sf:#3e1a18; --avviso-sf:#3a2c0f; --avviso:#f5c26b;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sfondo);color:var(--testo);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accento)}
+:focus-visible{outline:2px solid var(--accento);outline-offset:2px}
+.anteprima{background:var(--avviso-sf);color:var(--avviso);padding:8px 20px;font-size:.9rem;text-align:center}
+.testata{display:flex;align-items:center;gap:24px;padding:14px 24px;background:var(--carta);border-bottom:1px solid var(--linea);flex-wrap:wrap}
+.marchio{font-weight:700;font-size:1.05rem}
+.menu{display:flex;gap:4px;flex:1}
+.menu a,.esci{padding:6px 12px;border-radius:8px;text-decoration:none;color:var(--tenue)}
+.menu a:hover,.esci:hover{background:var(--sfondo);color:var(--testo)}
+.menu a[aria-current="page"]{color:var(--testo);background:var(--sfondo);font-weight:600}
+.contenuto{max-width:880px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:1.7rem;line-height:1.25;margin:0 0 8px}
+h2{font-size:1.1rem;margin:0 0 6px}
+.sottotitolo,.nota,.vuoto{color:var(--tenue)}
+.blocchi{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:28px}
+.blocco{background:var(--carta);border:1px solid var(--linea);border-radius:10px;padding:18px 20px}
+.dati{display:grid;grid-template-columns:max-content 1fr;gap:10px 24px;margin:24px 0;background:var(--carta);border:1px solid var(--linea);border-radius:10px;padding:18px 20px}
+.dati dt{color:var(--tenue)} .dati dd{margin:0}
+.accesso{max-width:380px;margin:40px auto 0}
+.accesso form{display:grid;gap:14px;margin-top:20px}
+label{display:grid;gap:4px;font-size:.92rem;color:var(--tenue)}
+input[type=email],input[type=password]{font:inherit;color:var(--testo);background:var(--carta);border:1px solid var(--linea);border-radius:8px;padding:10px 12px;width:100%}
+.spunta{display:flex;gap:8px;align-items:center}
+.pulsante{font:inherit;font-weight:600;padding:11px 16px;border:0;border-radius:8px;background:var(--accento);color:var(--accento-testo);cursor:pointer}
+.errore{background:var(--errore-sf);color:var(--errore);padding:10px 12px;border-radius:8px;margin:16px 0 0}
