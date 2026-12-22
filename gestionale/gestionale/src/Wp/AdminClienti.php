@@ -18,6 +18,8 @@ final class AdminClienti
 
     public function __construct(
         private ClienteService $clienti,
+        private AdminReferenti $referenti,
+        private AdminSedi $sedi,
         private UtenteCorrente $utente,
         private View $view
     ) {
@@ -48,6 +50,18 @@ final class AdminClienti
             $this->form(null, $flash);
             return;
         }
+        if ($azione === 'sedi') {
+            if ($this->sedi->pagina((int) ($_GET['id'] ?? 0))) {
+                return;
+            }
+            $flash = ['tipo' => 'errore', 'testo' => 'Cliente non trovato.'];
+        }
+        if ($azione === 'referenti') {
+            if ($this->referenti->pagina((int) ($_GET['id'] ?? 0))) {
+                return;
+            }
+            $flash = ['tipo' => 'errore', 'testo' => 'Cliente non trovato.'];
+        }
         if ($azione === 'modifica') {
             try {
                 $this->form($this->clienti->trova((int) ($_GET['id'] ?? 0)), $flash);
@@ -67,6 +81,8 @@ final class AdminClienti
                 'cliente'     => $c,
                 'creato'      => wp_date('d/m/Y', strtotime($c->creatoIl . ' UTC')),
                 'urlModifica' => $this->urlPagina(['azione' => 'modifica', 'id' => $c->id]),
+                'urlReferenti' => AdminReferenti::urlElenco((int) $c->id),
+                'urlSedi'     => AdminSedi::urlElenco((int) $c->id),
             ];
         }
 

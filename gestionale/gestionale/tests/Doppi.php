@@ -4,6 +4,10 @@ namespace Gestionale\Tests;
 use Gestionale\Application\AccountGateway;
 use Gestionale\Application\UtenteCorrente;
 use Gestionale\Domain\Cliente;
+use Gestionale\Domain\Referente;
+use Gestionale\Domain\Repository\ReferenteRepository;
+use Gestionale\Domain\Repository\SedeRepository;
+use Gestionale\Domain\Sede;
 use Gestionale\Domain\Repository\ClienteRepository;
 
 /** Repository "finto": tiene i clienti in memoria, senza database. */
@@ -35,6 +39,56 @@ class MemoriaClienteRepository implements ClienteRepository
         $c->id ??= $this->prossimo++;
         $this->clienti[$c->id] = $c;
         return $c;
+    }
+}
+
+/** Referenti in memoria, senza database. */
+final class MemoriaReferenteRepository implements ReferenteRepository
+{
+    /** @var array<int,Referente> */
+    public array $referenti = [];
+    private int $prossimo = 1;
+
+    public function trova(int $id): ?Referente { return $this->referenti[$id] ?? null; }
+
+    public function tuttiDelCliente(int $clienteId): array
+    {
+        return array_values(array_filter($this->referenti, fn($r) => $r->clienteId === $clienteId));
+    }
+
+    public function contaDelCliente(int $clienteId): int { return count($this->tuttiDelCliente($clienteId)); }
+
+    public function salva(Referente $r): Referente
+    {
+        $r->id ??= $this->prossimo++;
+        $this->referenti[$r->id] = $r;
+        return $r;
+    }
+
+    public function elimina(int $id): void { unset($this->referenti[$id]); }
+}
+
+/** Sedi in memoria, senza database. */
+final class MemoriaSedeRepository implements SedeRepository
+{
+    /** @var array<int,Sede> */
+    public array $sedi = [];
+    private int $prossimo = 1;
+
+    public function trova(int $id): ?Sede { return $this->sedi[$id] ?? null; }
+
+    public function tutteDelCliente(int $clienteId): array
+    {
+        $sue = array_values(array_filter($this->sedi, fn($s) => $s->clienteId === $clienteId));
+        usort($sue, fn($a, $b) => strcmp($a->nominativo, $b->nominativo));
+        return $sue;
+    }
+
+    public function salva(Sede $s): Sede
+    {
+        $s->id ??= $this->prossimo++;
+        $this->sedi[$s->id] = $s;
+        return $s;
     }
 }
 

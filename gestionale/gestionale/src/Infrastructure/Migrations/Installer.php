@@ -31,6 +31,31 @@ final class Installer
   KEY nome (nome)
 ) $cc;");
 
+        dbDelta("CREATE TABLE {$p}gst_referenti (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  cliente_id BIGINT UNSIGNED NOT NULL,
+  nome VARCHAR(190) NOT NULL,
+  ruolo VARCHAR(100) NOT NULL DEFAULT '',
+  email VARCHAR(190) NOT NULL DEFAULT '',
+  telefono VARCHAR(50) NOT NULL DEFAULT '',
+  creato_il DATETIME NOT NULL,
+  PRIMARY KEY  (id),
+  KEY cliente_id (cliente_id)
+) $cc;");
+
+        dbDelta("CREATE TABLE {$p}gst_sedi (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  uuid CHAR(36) NOT NULL,
+  cliente_id BIGINT UNSIGNED NOT NULL,
+  nominativo VARCHAR(190) NOT NULL,
+  indirizzo VARCHAR(255) NOT NULL DEFAULT '',
+  tecnico VARCHAR(190) NOT NULL DEFAULT '',
+  creato_il DATETIME NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY uuid (uuid),
+  KEY cliente_id (cliente_id)
+) $cc;");
+
         update_option('gst_db_version', GST_VERSION);
     }
 

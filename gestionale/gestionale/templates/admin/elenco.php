@@ -26,6 +26,8 @@
         <td><?= $this->e($r['creato']) ?></td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a>
+          <a class="button" href="<?= $this->e($r['urlSedi']) ?>">Sedi</a>
+          <a class="button" href="<?= $this->e($r['urlReferenti']) ?>">Referenti</a>
           <form method="post" action="<?= $this->e($urlAdminPost) ?>" target="_blank">
             <input type="hidden" name="action" value="gst_anteprima_avvia">
             <input type="hidden" name="id" value="<?= (int) $c->id ?>">

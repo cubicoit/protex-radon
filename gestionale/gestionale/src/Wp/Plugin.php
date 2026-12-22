@@ -3,8 +3,12 @@ namespace Gestionale\Wp;
 
 use Gestionale\Application\ClienteCorrente;
 use Gestionale\Application\ClienteService;
+use Gestionale\Application\ReferenteService;
+use Gestionale\Application\SedeService;
 use Gestionale\Infrastructure\Migrations\Installer;
 use Gestionale\Infrastructure\Wpdb\WpdbClienteRepository;
+use Gestionale\Infrastructure\Wpdb\WpdbReferenteRepository;
+use Gestionale\Infrastructure\Wpdb\WpdbSedeRepository;
 use Gestionale\Presentazione\View;
 
 /**
@@ -22,13 +26,19 @@ final class Plugin
         $utente     = new WpUtenteCorrente();
         $servizio   = new ClienteService($repository, new WpAccountGateway());
         $corrente   = new ClienteCorrente($repository, $utente);
+        $referenti  = new ReferenteService(new WpdbReferenteRepository($wpdb), $repository);
+        $sedi       = new SedeService(new WpdbSedeRepository($wpdb), $repository);
         $view       = new View(GST_PATH . 'templates');
 
         (new Auth())->registra();
-        (new AreaClienti($corrente, $view))->registra();
+        (new AreaClienti($corrente, $referenti, $sedi, $view))->registra();
 
         if (is_admin()) {
-            (new AdminClienti($servizio, $utente, $view))->registra();
+            $adminReferenti = new AdminReferenti($referenti, $servizio, $utente, $view);
+            $adminReferenti->registra();
+            $adminSedi = new AdminSedi($sedi, $servizio, $utente, $view);
+            $adminSedi->registra();
+            (new AdminClienti($servizio, $adminReferenti, $adminSedi, $utente, $view))->registra();
         }
     }
 

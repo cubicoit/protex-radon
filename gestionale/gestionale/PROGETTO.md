@@ -9,8 +9,8 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
 | Iterazione | Contenuto | Stato |
 |---|---|---|
 | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
-| 2 | Referenti del cliente (massimo 4) | da fare |
-| 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | da fare |
+| 2 | Referenti del cliente (massimo 4) | **fatta** |
+| 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | **fatta** |
 | 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
 | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
 
@@ -39,7 +39,7 @@ gestionale/
 
 ## Come aggiungere una funzionalità (schema da ripetere)
 
-Esempio "Sedi": 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/SedeRepository.php`;
+Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/SedeRepository.php`;
 2) `Application/SedeService.php` (regole, validazioni, controllo che la sede appartenga al cliente);
 3) `Infrastructure/Wpdb/WpdbSedeRepository.php` + nuova tabella in `Installer.php` (e aumento di `GST_VERSION`);
 4) test in `tests/` con repository in memoria (prima di toccare WordPress);
@@ -54,6 +54,15 @@ Esempio "Sedi": 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/Sede
 - Area clienti su indirizzi virtuali `/area-clienti/...` (rewrite rules + `template_redirect`), layout proprio indipendente dal tema. Richiede permalink non "Semplici".
 - **Anteprima staff**: l’id del cliente in anteprima sta nei meta dell’utente staff; non si cambia utente e non servono password.
   Solo chi ha `gst_gestisci` può attivarla (controllato in `WpUtenteCorrente` e testato).
+- Referenti (iterazione 2): tabella `gst_referenti` (nome obbligatorio; ruolo, email e telefono facoltativi), massimo 4 per cliente (`ReferenteService::MASSIMO`).
+  Per ora **non hanno un account di accesso**. Si gestiscono solo dallo staff (pagina *Referenti* dalla lista clienti, `AdminReferenti`);
+  il cliente li vede in sola lettura nel Profilo. Ogni accesso a un referente passa dal cliente (`ReferenteService::trova($clienteId, $id)`).
+  Il limite è controllato nel service con un conteggio: con due salvataggi simultanei potrebbe superarsi di uno (accettato, usano solo lo staff).
+- Sedi (iterazione 3): tabella `gst_sedi` (nominativo obbligatorio; indirizzo e tecnico addetto facoltativi), nessun limite per cliente.
+  Il **tecnico addetto è un testo libero** (non un utente WordPress): se servirà filtrare per tecnico o avvisarlo, andrà collegato a un utente staff.
+  Si gestiscono solo dallo staff (pagina *Sedi* dalla lista clienti, `AdminSedi`); il cliente le vede in sola lettura (menu *Sedi* e Panoramica).
+  **Nessuna eliminazione di sedi** (da decidere con l'iterazione 4: i rapporti di prova collegati non devono restare orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
+  La sede ha già un `uuid` pubblico, pronto per una futura pagina di dettaglio (es. `/area-clienti/sedi/<uuid>/`, da fare con i rapporti); oggi non è usato negli URL.
 - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
 - File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
 - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).

@@ -2,6 +2,8 @@
 namespace Gestionale\Wp;
 
 use Gestionale\Application\ClienteCorrente;
+use Gestionale\Application\ReferenteService;
+use Gestionale\Application\SedeService;
 use Gestionale\Presentazione\View;
 
 /**
@@ -16,7 +18,15 @@ final class AreaClienti
     public const BASE = 'area-clienti';
     public const VAR  = 'gst_vista';
 
-    public function __construct(private ClienteCorrente $corrente, private View $view)
+    /** Voci del menu dell'area clienti, nell'ordine in cui compaiono: vista => etichetta. */
+    public const MENU = ['panoramica' => 'Panoramica', 'sedi' => 'Sedi', 'profilo' => 'Profilo'];
+
+    public function __construct(
+        private ClienteCorrente $corrente,
+        private ReferenteService $referenti,
+        private SedeService $sedi,
+        private View $view
+    )
     {
     }
 
@@ -51,7 +61,7 @@ final class AreaClienti
         match ($vista) {
             'login'                => $this->login(),
             'esci'                 => $this->esci(),
-            'panoramica', 'profilo' => $this->pagina($vista),
+            'panoramica', 'sedi', 'profilo' => $this->pagina($vista),
             default                => $this->mostra('area/non-trovata', [], 'Pagina non trovata', $vista, 404),
         };
         exit;
@@ -73,8 +83,15 @@ final class AreaClienti
             );
             return;
         }
-        $titoli = ['panoramica' => 'Panoramica', 'profilo' => 'Profilo'];
-        $this->mostra('area/' . $vista, ['cliente' => $cliente], $titoli[$vista], $vista);
+        $titoli = self::MENU;
+        $dati = ['cliente' => $cliente];
+        if ($vista === 'panoramica' || $vista === 'sedi') {
+            $dati['sedi'] = $this->sedi->elenco((int) $cliente->id);
+        }
+        if ($vista === 'profilo') {
+            $dati['referenti'] = $this->referenti->elenco((int) $cliente->id);
+        }
+        $this->mostra('area/' . $vista, $dati, $titoli[$vista], $vista);
     }
 
     private function login(): void
@@ -135,7 +152,7 @@ final class AreaClienti
             'nomeSito'         => get_bloginfo('name'),
             'urlCss'           => GST_URL . 'assets/area.css?v=' . GST_VERSION,
             'vistaAttiva'      => $vista,
-            'menu'             => ['panoramica' => 'Panoramica', 'profilo' => 'Profilo'],
+            'menu'             => self::MENU,
             'urlMenu'          => static fn(string $v): string => self::url($v === 'panoramica' ? '' : $v),
             'urlEsci'          => wp_nonce_url(self::url('esci'), 'gst_esci'),
             'urlFineAnteprima' => wp_nonce_url(admin_url('admin-post.php?action=gst_anteprima_ferma'), 'gst_anteprima_ferma'),
