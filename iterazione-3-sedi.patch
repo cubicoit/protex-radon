@@ -1,0 +1,872 @@
+diff --git a/PROGETTO.md b/PROGETTO.md
+index dab5e9b..8933567 100644
+--- a/PROGETTO.md
++++ b/PROGETTO.md
+@@ -10,7 +10,7 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
+ |---|---|---|
+ | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
+ | 2 | Referenti del cliente (massimo 4) | **fatta** |
+-| 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | da fare |
++| 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | **fatta** |
+ | 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
+ | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
+ 
+@@ -58,6 +58,11 @@ Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Se
+   Per ora **non hanno un account di accesso**. Si gestiscono solo dallo staff (pagina *Referenti* dalla lista clienti, `AdminReferenti`);
+   il cliente li vede in sola lettura nel Profilo. Ogni accesso a un referente passa dal cliente (`ReferenteService::trova($clienteId, $id)`).
+   Il limite è controllato nel service con un conteggio: con due salvataggi simultanei potrebbe superarsi di uno (accettato, usano solo lo staff).
++- Sedi (iterazione 3): tabella `gst_sedi` (nominativo obbligatorio; indirizzo e tecnico addetto facoltativi), nessun limite per cliente.
++  Il **tecnico addetto è un testo libero** (non un utente WordPress): se servirà filtrare per tecnico o avvisarlo, andrà collegato a un utente staff.
++  Si gestiscono solo dallo staff (pagina *Sedi* dalla lista clienti, `AdminSedi`); il cliente le vede in sola lettura (menu *Sedi* e Panoramica).
++  **Nessuna eliminazione di sedi** (da decidere con l'iterazione 4: i rapporti di prova collegati non devono restare orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
++  La sede ha già un `uuid` pubblico, pronto per una futura pagina di dettaglio (es. `/area-clienti/sedi/<uuid>/`, da fare con i rapporti); oggi non è usato negli URL.
+ - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
+ - File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
+ - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).
+diff --git a/gestionale/gestionale/PROGETTO.md b/gestionale/gestionale/PROGETTO.md
+index dab5e9b..8933567 100644
+--- a/gestionale/gestionale/PROGETTO.md
++++ b/gestionale/gestionale/PROGETTO.md
+@@ -10,7 +10,7 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
+ |---|---|---|
+ | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
+ | 2 | Referenti del cliente (massimo 4) | **fatta** |
+-| 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | da fare |
++| 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | **fatta** |
+ | 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
+ | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
+ 
+@@ -58,6 +58,11 @@ Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Se
+   Per ora **non hanno un account di accesso**. Si gestiscono solo dallo staff (pagina *Referenti* dalla lista clienti, `AdminReferenti`);
+   il cliente li vede in sola lettura nel Profilo. Ogni accesso a un referente passa dal cliente (`ReferenteService::trova($clienteId, $id)`).
+   Il limite è controllato nel service con un conteggio: con due salvataggi simultanei potrebbe superarsi di uno (accettato, usano solo lo staff).
++- Sedi (iterazione 3): tabella `gst_sedi` (nominativo obbligatorio; indirizzo e tecnico addetto facoltativi), nessun limite per cliente.
++  Il **tecnico addetto è un testo libero** (non un utente WordPress): se servirà filtrare per tecnico o avvisarlo, andrà collegato a un utente staff.
++  Si gestiscono solo dallo staff (pagina *Sedi* dalla lista clienti, `AdminSedi`); il cliente le vede in sola lettura (menu *Sedi* e Panoramica).
++  **Nessuna eliminazione di sedi** (da decidere con l'iterazione 4: i rapporti di prova collegati non devono restare orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
++  La sede ha già un `uuid` pubblico, pronto per una futura pagina di dettaglio (es. `/area-clienti/sedi/<uuid>/`, da fare con i rapporti); oggi non è usato negli URL.
+ - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
+ - File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
+ - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).
+diff --git a/gestionale/gestionale/gestionale.php b/gestionale/gestionale/gestionale.php
+index c368e7d..96cab1e 100644
+--- a/gestionale/gestionale/gestionale.php
++++ b/gestionale/gestionale/gestionale.php
+@@ -2,7 +2,7 @@
+ /**
+  * Plugin Name: Gestionale
+  * Description: Gestionale clienti, sedi e rapporti di prova con area riservata nel frontend del sito.
+- * Version: 0.2.0
++ * Version: 0.3.0
+  * Requires PHP: 8.0
+  * Text Domain: gestionale
+  *  author: cubico.it@gmail.com
+@@ -10,7 +10,7 @@
+ 
+ defined('ABSPATH') || exit;
+ 
+-define('GST_VERSION', '0.2.0');
++define('GST_VERSION', '0.3.0');
+ define('GST_PATH', plugin_dir_path(__FILE__));
+ define('GST_URL', plugin_dir_url(__FILE__));
+ 
+diff --git a/gestionale/gestionale/src/Application/SedeService.php b/gestionale/gestionale/src/Application/SedeService.php
+new file mode 100644
+index 0000000..68e8992
+--- /dev/null
++++ b/gestionale/gestionale/src/Application/SedeService.php
+@@ -0,0 +1,113 @@
++<?php
++namespace Gestionale\Application;
++
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\Repository\ClienteRepository;
++use Gestionale\Domain\Repository\SedeRepository;
++use Gestionale\Domain\Sede;
++use Gestionale\Domain\Uuid;
++
++/**
++ * Regole delle sedi: una sede appartiene sempre a un cliente e si legge o modifica
++ * solo passando dal cliente a cui appartiene.
++ */
++final class SedeService
++{
++    public function __construct(
++        private SedeRepository $sedi,
++        private ClienteRepository $clienti
++    ) {
++    }
++
++    /** @return Sede[] */
++    public function elenco(int $clienteId): array
++    {
++        $this->controllaCliente($clienteId);
++        return $this->sedi->tutteDelCliente($clienteId);
++    }
++
++    public function trova(int $clienteId, int $id): Sede
++    {
++        $this->controllaCliente($clienteId);
++        $s = $this->sedi->trova($id);
++        if ($s === null || $s->clienteId !== $clienteId) {
++            throw new NonTrovato("Sede $id non trovata.");
++        }
++        return $s;
++    }
++
++    /**
++     * @param array{nominativo?:string, indirizzo?:string, tecnico?:string} $dati
++     * @throws DatiNonValidi
++     */
++    public function aggiungi(int $clienteId, array $dati): Sede
++    {
++        $this->controllaCliente($clienteId);
++        $d = $this->pulisci($dati);
++        $errori = $this->valida($d);
++        if ($errori) {
++            throw new DatiNonValidi($errori);
++        }
++        $s = new Sede();
++        $s->uuid      = Uuid::v4();
++        $s->clienteId = $clienteId;
++        $s->creatoIl  = gmdate('Y-m-d H:i:s');
++        return $this->sedi->salva($this->compila($s, $d));
++    }
++
++    /** @throws DatiNonValidi|NonTrovato */
++    public function modifica(int $clienteId, int $id, array $dati): Sede
++    {
++        $s = $this->trova($clienteId, $id);
++        $d = $this->pulisci($dati);
++        $errori = $this->valida($d);
++        if ($errori) {
++            throw new DatiNonValidi($errori);
++        }
++        return $this->sedi->salva($this->compila($s, $d));
++    }
++
++    private function controllaCliente(int $clienteId): void
++    {
++        if ($this->clienti->trova($clienteId) === null) {
++            throw new NonTrovato("Cliente $clienteId non trovato.");
++        }
++    }
++
++    private function compila(Sede $s, array $d): Sede
++    {
++        $s->nominativo = $d['nominativo'];
++        $s->indirizzo  = $d['indirizzo'];
++        $s->tecnico    = $d['tecnico'];
++        return $s;
++    }
++
++    /** @return array{nominativo:string, indirizzo:string, tecnico:string} */
++    private function pulisci(array $dati): array
++    {
++        return [
++            'nominativo' => trim((string) ($dati['nominativo'] ?? '')),
++            'indirizzo'  => trim((string) ($dati['indirizzo'] ?? '')),
++            'tecnico'    => trim((string) ($dati['tecnico'] ?? '')),
++        ];
++    }
++
++    /** @return array<string,string> */
++    private function valida(array $d): array
++    {
++        $e = [];
++        if ($d['nominativo'] === '') {
++            $e['nominativo'] = 'Il nominativo della sede è obbligatorio.';
++        } elseif (mb_strlen($d['nominativo']) > 190) {
++            $e['nominativo'] = 'Il nominativo è troppo lungo (massimo 190 caratteri).';
++        }
++        if (mb_strlen($d['indirizzo']) > 255) {
++            $e['indirizzo'] = 'L’indirizzo è troppo lungo (massimo 255 caratteri).';
++        }
++        if (mb_strlen($d['tecnico']) > 190) {
++            $e['tecnico'] = 'Il nome del tecnico è troppo lungo (massimo 190 caratteri).';
++        }
++        return $e;
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/SedeRepository.php b/gestionale/gestionale/src/Domain/Repository/SedeRepository.php
+new file mode 100644
+index 0000000..277b762
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Repository/SedeRepository.php
+@@ -0,0 +1,16 @@
++<?php
++namespace Gestionale\Domain\Repository;
++
++use Gestionale\Domain\Sede;
++
++/** Contratto per leggere e salvare le sedi dei clienti. (Nessuna eliminazione: vedi PROGETTO.md.) */
++interface SedeRepository
++{
++    public function trova(int $id): ?Sede;
++
++    /** @return Sede[] in ordine alfabetico di nominativo */
++    public function tutteDelCliente(int $clienteId): array;
++
++    /** Inserisce (se id è null) o aggiorna. Restituisce la sede con l'id valorizzato. */
++    public function salva(Sede $sede): Sede;
++}
+diff --git a/gestionale/gestionale/src/Domain/Sede.php b/gestionale/gestionale/src/Domain/Sede.php
+new file mode 100644
+index 0000000..af20dfc
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Sede.php
+@@ -0,0 +1,42 @@
++<?php
++namespace Gestionale\Domain;
++
++/**
++ * Una sede di un cliente (un cliente può averne più d'una).
++ * Il tecnico addetto è per ora un semplice testo. L'uuid è l'identificativo pubblico per gli URL.
++ */
++final class Sede
++{
++    public ?int $id = null;
++    public string $uuid = '';
++    public int $clienteId = 0;
++    public string $nominativo = '';
++    public string $indirizzo = '';
++    public string $tecnico = '';
++    public string $creatoIl = '';
++
++    public static function daRiga(array $r): self
++    {
++        $s = new self();
++        $s->id         = (int) $r['id'];
++        $s->uuid       = (string) $r['uuid'];
++        $s->clienteId  = (int) $r['cliente_id'];
++        $s->nominativo = (string) $r['nominativo'];
++        $s->indirizzo  = (string) $r['indirizzo'];
++        $s->tecnico    = (string) $r['tecnico'];
++        $s->creatoIl   = (string) $r['creato_il'];
++        return $s;
++    }
++
++    public function inRiga(): array
++    {
++        return [
++            'uuid'       => $this->uuid,
++            'cliente_id' => $this->clienteId,
++            'nominativo' => $this->nominativo,
++            'indirizzo'  => $this->indirizzo,
++            'tecnico'    => $this->tecnico,
++            'creato_il'  => $this->creatoIl,
++        ];
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php b/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
+index bd331ee..e6a96c3 100644
+--- a/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
++++ b/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
+@@ -43,6 +43,19 @@ final class Installer
+   KEY cliente_id (cliente_id)
+ ) $cc;");
+ 
++        dbDelta("CREATE TABLE {$p}gst_sedi (
++  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  uuid CHAR(36) NOT NULL,
++  cliente_id BIGINT UNSIGNED NOT NULL,
++  nominativo VARCHAR(190) NOT NULL,
++  indirizzo VARCHAR(255) NOT NULL DEFAULT '',
++  tecnico VARCHAR(190) NOT NULL DEFAULT '',
++  creato_il DATETIME NOT NULL,
++  PRIMARY KEY  (id),
++  UNIQUE KEY uuid (uuid),
++  KEY cliente_id (cliente_id)
++) $cc;");
++
+         update_option('gst_db_version', GST_VERSION);
+     }
+ 
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php
+new file mode 100644
+index 0000000..52be86a
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php
+@@ -0,0 +1,46 @@
++<?php
++namespace Gestionale\Infrastructure\Wpdb;
++
++use Gestionale\Domain\Repository\SedeRepository;
++use Gestionale\Domain\Sede;
++
++/** Legge e scrive le sedi nella tabella {prefisso}gst_sedi. L'SQL vive solo qui. */
++final class WpdbSedeRepository implements SedeRepository
++{
++    private string $tabella;
++
++    public function __construct(private \wpdb $db)
++    {
++        $this->tabella = $db->prefix . 'gst_sedi';
++    }
++
++    public function trova(int $id): ?Sede
++    {
++        $riga = $this->db->get_row($this->db->prepare("SELECT * FROM {$this->tabella} WHERE id = %d", $id), ARRAY_A);
++        return $riga ? Sede::daRiga($riga) : null;
++    }
++
++    public function tutteDelCliente(int $clienteId): array
++    {
++        $righe = $this->db->get_results(
++            $this->db->prepare("SELECT * FROM {$this->tabella} WHERE cliente_id = %d ORDER BY nominativo ASC, id ASC", $clienteId),
++            ARRAY_A
++        ) ?: [];
++        return array_map([Sede::class, 'daRiga'], $righe);
++    }
++
++    public function salva(Sede $sede): Sede
++    {
++        if ($sede->id === null) {
++            if ($this->db->insert($this->tabella, $sede->inRiga()) === false) {
++                throw new \RuntimeException('Salvataggio sede non riuscito: ' . $this->db->last_error);
++            }
++            $sede->id = (int) $this->db->insert_id;
++        } else {
++            if ($this->db->update($this->tabella, $sede->inRiga(), ['id' => $sede->id]) === false) {
++                throw new \RuntimeException('Aggiornamento sede non riuscito: ' . $this->db->last_error);
++            }
++        }
++        return $sede;
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/AdminClienti.php b/gestionale/gestionale/src/Wp/AdminClienti.php
+index 8495e33..c509569 100644
+--- a/gestionale/gestionale/src/Wp/AdminClienti.php
++++ b/gestionale/gestionale/src/Wp/AdminClienti.php
+@@ -19,6 +19,7 @@ final class AdminClienti
+     public function __construct(
+         private ClienteService $clienti,
+         private AdminReferenti $referenti,
++        private AdminSedi $sedi,
+         private UtenteCorrente $utente,
+         private View $view
+     ) {
+@@ -49,6 +50,12 @@ final class AdminClienti
+             $this->form(null, $flash);
+             return;
+         }
++        if ($azione === 'sedi') {
++            if ($this->sedi->pagina((int) ($_GET['id'] ?? 0))) {
++                return;
++            }
++            $flash = ['tipo' => 'errore', 'testo' => 'Cliente non trovato.'];
++        }
+         if ($azione === 'referenti') {
+             if ($this->referenti->pagina((int) ($_GET['id'] ?? 0))) {
+                 return;
+@@ -75,6 +82,7 @@ final class AdminClienti
+                 'creato'      => wp_date('d/m/Y', strtotime($c->creatoIl . ' UTC')),
+                 'urlModifica' => $this->urlPagina(['azione' => 'modifica', 'id' => $c->id]),
+                 'urlReferenti' => AdminReferenti::urlElenco((int) $c->id),
++                'urlSedi'     => AdminSedi::urlElenco((int) $c->id),
+             ];
+         }
+ 
+diff --git a/gestionale/gestionale/src/Wp/AdminSedi.php b/gestionale/gestionale/src/Wp/AdminSedi.php
+new file mode 100644
+index 0000000..a442e00
+--- /dev/null
++++ b/gestionale/gestionale/src/Wp/AdminSedi.php
+@@ -0,0 +1,131 @@
++<?php
++namespace Gestionale\Wp;
++
++use Gestionale\Application\ClienteService;
++use Gestionale\Application\SedeService;
++use Gestionale\Application\UtenteCorrente;
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Presentazione\View;
++
++/**
++ * Sedi di un cliente, gestite dallo staff in wp-admin.
++ * La pagina si apre da AdminClienti (azione "sedi"); il salvataggio passa da admin-post.php
++ * ed è protetto da permesso + nonce.
++ */
++final class AdminSedi
++{
++    private const PAGINA = 'gestionale';
++
++    public function __construct(
++        private SedeService $sedi,
++        private ClienteService $clienti,
++        private UtenteCorrente $utente,
++        private View $view
++    ) {
++    }
++
++    public function registra(): void
++    {
++        add_action('admin_post_gst_salva_sede', [$this, 'salva']);
++    }
++
++    public static function urlElenco(int $clienteId, array $extra = []): string
++    {
++        return add_query_arg(
++            array_merge(['page' => self::PAGINA, 'azione' => 'sedi', 'id' => $clienteId], $extra),
++            admin_url('admin.php')
++        );
++    }
++
++    /** Disegna la pagina delle sedi di un cliente. Restituisce false se il cliente non esiste. */
++    public function pagina(int $clienteId): bool
++    {
++        try {
++            $cliente = $this->clienti->trova($clienteId);
++            $elenco  = $this->sedi->elenco($clienteId);
++        } catch (NonTrovato $e) {
++            return false;
++        }
++
++        $modifica = null;
++        $idModifica = (int) ($_GET['sede'] ?? 0);
++        if ($idModifica > 0) {
++            try {
++                $modifica = $this->sedi->trova($clienteId, $idModifica);
++            } catch (NonTrovato $e) {
++                $modifica = null;
++            }
++        }
++
++        $righe = [];
++        foreach ($elenco as $s) {
++            $righe[] = ['sede' => $s, 'urlModifica' => self::urlElenco($clienteId, ['sede' => $s->id])];
++        }
++        $esito = $this->prendi('form') ?? ['errori' => [], 'vecchi' => []];
++
++        echo $this->view->render('admin/sedi', [
++            'cliente'        => $cliente,
++            'righe'          => $righe,
++            'modifica'       => $modifica,
++            'errori'         => $esito['errori'],
++            'vecchi'         => $esito['vecchi'],
++            'flash'          => $this->prendi('flash'),
++            'urlAdminPost'   => admin_url('admin-post.php'),
++            'urlClienti'     => add_query_arg(['page' => self::PAGINA], admin_url('admin.php')),
++            'urlPagina'      => self::urlElenco($clienteId),
++            'campiSicurezza' => wp_nonce_field('gst_salva_sede', '_wpnonce', true, false),
++        ]);
++        return true;
++    }
++
++    public function salva(): void
++    {
++        if (!current_user_can(Auth::CAP_STAFF)) {
++            wp_die('Permesso negato.', 403);
++        }
++        check_admin_referer('gst_salva_sede');
++
++        $clienteId = (int) ($_POST['cliente_id'] ?? 0);
++        $id = (int) ($_POST['id'] ?? 0);
++        $dati = [
++            'nominativo' => sanitize_text_field((string) wp_unslash($_POST['nominativo'] ?? '')),
++            'indirizzo'  => sanitize_text_field((string) wp_unslash($_POST['indirizzo'] ?? '')),
++            'tecnico'    => sanitize_text_field((string) wp_unslash($_POST['tecnico'] ?? '')),
++        ];
++
++        try {
++            if ($id > 0) {
++                $this->sedi->modifica($clienteId, $id, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Sede aggiornata.']);
++            } else {
++                $this->sedi->aggiungi($clienteId, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Sede aggiunta.']);
++            }
++            wp_safe_redirect(self::urlElenco($clienteId));
++        } catch (DatiNonValidi $e) {
++            $this->ricorda('form', ['errori' => $e->errori, 'vecchi' => $dati]);
++            wp_safe_redirect(self::urlElenco($clienteId, $id > 0 ? ['sede' => $id] : []));
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Cliente o sede non trovati.']);
++            wp_safe_redirect(self::urlElenco($clienteId));
++        }
++        exit;
++    }
++
++    private function ricorda(string $chiave, array $valore): void
++    {
++        set_transient("gst_sed_{$chiave}_" . $this->utente->id(), $valore, 60);
++    }
++
++    private function prendi(string $chiave): ?array
++    {
++        $k = "gst_sed_{$chiave}_" . $this->utente->id();
++        $valore = get_transient($k);
++        if ($valore === false) {
++            return null;
++        }
++        delete_transient($k);
++        return $valore;
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/AreaClienti.php b/gestionale/gestionale/src/Wp/AreaClienti.php
+index 4474909..35014a8 100644
+--- a/gestionale/gestionale/src/Wp/AreaClienti.php
++++ b/gestionale/gestionale/src/Wp/AreaClienti.php
+@@ -3,6 +3,7 @@ namespace Gestionale\Wp;
+ 
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ReferenteService;
++use Gestionale\Application\SedeService;
+ use Gestionale\Presentazione\View;
+ 
+ /**
+@@ -17,9 +18,13 @@ final class AreaClienti
+     public const BASE = 'area-clienti';
+     public const VAR  = 'gst_vista';
+ 
++    /** Voci del menu dell'area clienti, nell'ordine in cui compaiono: vista => etichetta. */
++    public const MENU = ['panoramica' => 'Panoramica', 'sedi' => 'Sedi', 'profilo' => 'Profilo'];
++
+     public function __construct(
+         private ClienteCorrente $corrente,
+         private ReferenteService $referenti,
++        private SedeService $sedi,
+         private View $view
+     )
+     {
+@@ -56,7 +61,7 @@ final class AreaClienti
+         match ($vista) {
+             'login'                => $this->login(),
+             'esci'                 => $this->esci(),
+-            'panoramica', 'profilo' => $this->pagina($vista),
++            'panoramica', 'sedi', 'profilo' => $this->pagina($vista),
+             default                => $this->mostra('area/non-trovata', [], 'Pagina non trovata', $vista, 404),
+         };
+         exit;
+@@ -78,8 +83,11 @@ final class AreaClienti
+             );
+             return;
+         }
+-        $titoli = ['panoramica' => 'Panoramica', 'profilo' => 'Profilo'];
++        $titoli = self::MENU;
+         $dati = ['cliente' => $cliente];
++        if ($vista === 'panoramica' || $vista === 'sedi') {
++            $dati['sedi'] = $this->sedi->elenco((int) $cliente->id);
++        }
+         if ($vista === 'profilo') {
+             $dati['referenti'] = $this->referenti->elenco((int) $cliente->id);
+         }
+@@ -144,7 +152,7 @@ final class AreaClienti
+             'nomeSito'         => get_bloginfo('name'),
+             'urlCss'           => GST_URL . 'assets/area.css?v=' . GST_VERSION,
+             'vistaAttiva'      => $vista,
+-            'menu'             => ['panoramica' => 'Panoramica', 'profilo' => 'Profilo'],
++            'menu'             => self::MENU,
+             'urlMenu'          => static fn(string $v): string => self::url($v === 'panoramica' ? '' : $v),
+             'urlEsci'          => wp_nonce_url(self::url('esci'), 'gst_esci'),
+             'urlFineAnteprima' => wp_nonce_url(admin_url('admin-post.php?action=gst_anteprima_ferma'), 'gst_anteprima_ferma'),
+diff --git a/gestionale/gestionale/src/Wp/Plugin.php b/gestionale/gestionale/src/Wp/Plugin.php
+index eec504e..abd7415 100644
+--- a/gestionale/gestionale/src/Wp/Plugin.php
++++ b/gestionale/gestionale/src/Wp/Plugin.php
+@@ -4,9 +4,11 @@ namespace Gestionale\Wp;
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ClienteService;
+ use Gestionale\Application\ReferenteService;
++use Gestionale\Application\SedeService;
+ use Gestionale\Infrastructure\Migrations\Installer;
+ use Gestionale\Infrastructure\Wpdb\WpdbClienteRepository;
+ use Gestionale\Infrastructure\Wpdb\WpdbReferenteRepository;
++use Gestionale\Infrastructure\Wpdb\WpdbSedeRepository;
+ use Gestionale\Presentazione\View;
+ 
+ /**
+@@ -25,15 +27,18 @@ final class Plugin
+         $servizio   = new ClienteService($repository, new WpAccountGateway());
+         $corrente   = new ClienteCorrente($repository, $utente);
+         $referenti  = new ReferenteService(new WpdbReferenteRepository($wpdb), $repository);
++        $sedi       = new SedeService(new WpdbSedeRepository($wpdb), $repository);
+         $view       = new View(GST_PATH . 'templates');
+ 
+         (new Auth())->registra();
+-        (new AreaClienti($corrente, $referenti, $view))->registra();
++        (new AreaClienti($corrente, $referenti, $sedi, $view))->registra();
+ 
+         if (is_admin()) {
+             $adminReferenti = new AdminReferenti($referenti, $servizio, $utente, $view);
+             $adminReferenti->registra();
+-            (new AdminClienti($servizio, $adminReferenti, $utente, $view))->registra();
++            $adminSedi = new AdminSedi($sedi, $servizio, $utente, $view);
++            $adminSedi->registra();
++            (new AdminClienti($servizio, $adminReferenti, $adminSedi, $utente, $view))->registra();
+         }
+     }
+ 
+diff --git a/gestionale/gestionale/templates/admin/elenco.php b/gestionale/gestionale/templates/admin/elenco.php
+index 2c425fb..844ff0c 100644
+--- a/gestionale/gestionale/templates/admin/elenco.php
++++ b/gestionale/gestionale/templates/admin/elenco.php
+@@ -26,6 +26,7 @@
+         <td><?= $this->e($r['creato']) ?></td>
+         <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+           <a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a>
++          <a class="button" href="<?= $this->e($r['urlSedi']) ?>">Sedi</a>
+           <a class="button" href="<?= $this->e($r['urlReferenti']) ?>">Referenti</a>
+           <form method="post" action="<?= $this->e($urlAdminPost) ?>" target="_blank">
+             <input type="hidden" name="action" value="gst_anteprima_avvia">
+diff --git a/gestionale/gestionale/templates/admin/sedi.php b/gestionale/gestionale/templates/admin/sedi.php
+new file mode 100644
+index 0000000..65dc233
+--- /dev/null
++++ b/gestionale/gestionale/templates/admin/sedi.php
+@@ -0,0 +1,55 @@
++<?php
++$valore = static fn(string $k) => $vecchi[$k] ?? ($modifica ? $modifica->$k : '');
++?>
++<div class="wrap">
++  <h1>Sedi di <?= $this->e($cliente->nome) ?></h1>
++  <p><a href="<?= $this->e($urlClienti) ?>">← Torna ai clienti</a></p>
++
++  <?php if ($flash): ?>
++    <div class="notice notice-<?= $flash['tipo'] === 'ok' ? 'success' : 'error' ?>"><p><?= $this->e($flash['testo']) ?></p></div>
++  <?php endif; ?>
++
++  <table class="widefat striped" style="margin-top:12px">
++    <thead><tr><th>Sede</th><th>Indirizzo</th><th>Tecnico addetto</th><th>Azioni</th></tr></thead>
++    <tbody>
++    <?php if (!$righe): ?>
++      <tr><td colspan="4">Nessuna sede. Aggiungine una con il modulo qui sotto.</td></tr>
++    <?php endif; ?>
++    <?php foreach ($righe as $r): $s = $r['sede']; ?>
++      <tr>
++        <td><strong><?= $this->e($s->nominativo) ?></strong></td>
++        <td><?= $this->e($s->indirizzo) ?></td>
++        <td><?= $this->e($s->tecnico) ?></td>
++        <td><a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a></td>
++      </tr>
++    <?php endforeach; ?>
++    </tbody>
++  </table>
++
++  <h2 style="margin-top:28px"><?= $modifica ? 'Modifica sede' : 'Aggiungi sede' ?></h2>
++  <form method="post" action="<?= $this->e($urlAdminPost) ?>">
++    <input type="hidden" name="action" value="gst_salva_sede">
++    <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>">
++    <input type="hidden" name="id" value="<?= $modifica ? (int) $modifica->id : 0 ?>">
++    <?= $campiSicurezza ?>
++    <table class="form-table" role="presentation">
++      <?php foreach ([
++        'nominativo' => ['Nominativo sede', true],
++        'indirizzo'  => ['Indirizzo', false],
++        'tecnico'    => ['Tecnico addetto', false],
++      ] as $campo => [$etichetta, $obbligatorio]): ?>
++        <tr>
++          <th scope="row"><label for="<?= $campo ?>"><?= $etichetta ?><?= $obbligatorio ? ' *' : '' ?></label></th>
++          <td>
++            <input class="regular-text" type="text" id="<?= $campo ?>" name="<?= $campo ?>" value="<?= $this->e($valore($campo)) ?>">
++            <?php if (isset($errori[$campo])): ?><p class="description" style="color:#b32d2e"><?= $this->e($errori[$campo]) ?></p><?php endif; ?>
++          </td>
++        </tr>
++      <?php endforeach; ?>
++    </table>
++    <p class="submit">
++      <button type="submit" class="button button-primary"><?= $modifica ? 'Salva modifiche' : 'Aggiungi sede' ?></button>
++      <?php if ($modifica): ?><a class="button" href="<?= $this->e($urlPagina) ?>">Annulla</a><?php endif; ?>
++    </p>
++  </form>
++</div>
+diff --git a/gestionale/gestionale/templates/area/panoramica.php b/gestionale/gestionale/templates/area/panoramica.php
+index f9a98a5..a7cbfd7 100644
+--- a/gestionale/gestionale/templates/area/panoramica.php
++++ b/gestionale/gestionale/templates/area/panoramica.php
+@@ -3,7 +3,13 @@
+ <div class="blocchi">
+   <section class="blocco">
+     <h2>Le tue sedi</h2>
+-    <p class="vuoto">Le sedi collegate al tuo account compariranno qui.</p>
++    <?php if (!$sedi): ?>
++      <p class="vuoto">Le sedi collegate al tuo account compariranno qui.</p>
++    <?php else: ?>
++      <?php foreach ($sedi as $s): ?>
++        <p><strong><?= $this->e($s->nominativo) ?></strong><?= $s->indirizzo !== '' ? '<br><span class="sottotitolo">' . $this->e($s->indirizzo) . '</span>' : '' ?></p>
++      <?php endforeach; ?>
++    <?php endif; ?>
+   </section>
+   <section class="blocco">
+     <h2>Rapporti di prova</h2>
+diff --git a/gestionale/gestionale/templates/area/sedi.php b/gestionale/gestionale/templates/area/sedi.php
+new file mode 100644
+index 0000000..98182ad
+--- /dev/null
++++ b/gestionale/gestionale/templates/area/sedi.php
+@@ -0,0 +1,14 @@
++<h1>Le tue sedi</h1>
++<?php if (!$sedi): ?>
++  <p class="vuoto">Non risultano ancora sedi collegate al tuo account.</p>
++<?php else: ?>
++  <div class="blocchi">
++    <?php foreach ($sedi as $s): ?>
++      <section class="blocco">
++        <h2><?= $this->e($s->nominativo) ?></h2>
++        <?php if ($s->indirizzo !== ''): ?><p><?= $this->e($s->indirizzo) ?></p><?php endif; ?>
++        <?php if ($s->tecnico !== ''): ?><p class="sottotitolo">Tecnico addetto: <?= $this->e($s->tecnico) ?></p><?php endif; ?>
++      </section>
++    <?php endforeach; ?>
++  </div>
++<?php endif; ?>
+diff --git a/gestionale/gestionale/tests/Doppi.php b/gestionale/gestionale/tests/Doppi.php
+index 70ac529..ba3c454 100644
+--- a/gestionale/gestionale/tests/Doppi.php
++++ b/gestionale/gestionale/tests/Doppi.php
+@@ -6,6 +6,8 @@ use Gestionale\Application\UtenteCorrente;
+ use Gestionale\Domain\Cliente;
+ use Gestionale\Domain\Referente;
+ use Gestionale\Domain\Repository\ReferenteRepository;
++use Gestionale\Domain\Repository\SedeRepository;
++use Gestionale\Domain\Sede;
+ use Gestionale\Domain\Repository\ClienteRepository;
+ 
+ /** Repository "finto": tiene i clienti in memoria, senza database. */
+@@ -66,6 +68,30 @@ final class MemoriaReferenteRepository implements ReferenteRepository
+     public function elimina(int $id): void { unset($this->referenti[$id]); }
+ }
+ 
++/** Sedi in memoria, senza database. */
++final class MemoriaSedeRepository implements SedeRepository
++{
++    /** @var array<int,Sede> */
++    public array $sedi = [];
++    private int $prossimo = 1;
++
++    public function trova(int $id): ?Sede { return $this->sedi[$id] ?? null; }
++
++    public function tutteDelCliente(int $clienteId): array
++    {
++        $sue = array_values(array_filter($this->sedi, fn($s) => $s->clienteId === $clienteId));
++        usort($sue, fn($a, $b) => strcmp($a->nominativo, $b->nominativo));
++        return $sue;
++    }
++
++    public function salva(Sede $s): Sede
++    {
++        $s->id ??= $this->prossimo++;
++        $this->sedi[$s->id] = $s;
++        return $s;
++    }
++}
++
+ /** Simula un database che si rompe al salvataggio. */
+ final class RepositoryRotto extends MemoriaClienteRepository
+ {
+diff --git a/gestionale/gestionale/tests/run.php b/gestionale/gestionale/tests/run.php
+index e854490..dad6aed 100644
+--- a/gestionale/gestionale/tests/run.php
++++ b/gestionale/gestionale/tests/run.php
+@@ -9,10 +9,11 @@ require __DIR__ . '/Doppi.php';
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ClienteService;
+ use Gestionale\Application\ReferenteService;
++use Gestionale\Application\SedeService;
+ use Gestionale\Domain\Eccezioni\DatiNonValidi;
+ use Gestionale\Domain\Eccezioni\NonTrovato;
+ use Gestionale\Presentazione\View;
+-use Gestionale\Tests\{AccountFinto, MemoriaClienteRepository, MemoriaReferenteRepository, RepositoryRotto, UtenteFinto};
++use Gestionale\Tests\{AccountFinto, MemoriaClienteRepository, MemoriaReferenteRepository, MemoriaSedeRepository, RepositoryRotto, UtenteFinto};
+ 
+ $ok = 0; $ko = 0;
+ function prova(string $nome, callable $f): void
+@@ -50,6 +51,15 @@ function nuovoServizioReferenti(): array
+     $repo = new MemoriaReferenteRepository();
+     return [new ReferenteService($repo, $repoClienti), $repo, (int) $a->id, (int) $b->id];
+ }
++/** @return array{SedeService, MemoriaSedeRepository, int, int} servizio, repo, id cliente A, id cliente B */
++function nuovoServizioSedi(): array
++{
++    [$clienti, $repoClienti] = nuovoServizio();
++    $a = $clienti->crea(['nome' => 'Rossi Srl', 'email' => 'a@rossi.it'])['cliente'];
++    $b = $clienti->crea(['nome' => 'Bianchi Spa', 'email' => 'b@bianchi.it'])['cliente'];
++    $repo = new MemoriaSedeRepository();
++    return [new SedeService($repo, $repoClienti), $repo, (int) $a->id, (int) $b->id];
++}
+ $validi = ['nome' => 'Rossi Srl', 'indirizzo' => 'Via Roma 1, Verona', 'email' => 'Info@Rossi.it', 'telefono' => '045 123456'];
+ 
+ echo "Creazione cliente\n";
+@@ -208,6 +218,60 @@ prova('cliente inesistente', function () use ($persona) {
+     lancia(NonTrovato::class, fn() => $s->elenco(999));
+ });
+ 
++echo "Sedi\n";
++$sede = ['nominativo' => 'Stabilimento di Verona', 'indirizzo' => 'Via Roma 1, Verona', 'tecnico' => 'Luca Neri'];
++prova('aggiunge più sedi allo stesso cliente, in ordine alfabetico', function () use ($sede) {
++    [$s, , $a] = nuovoServizioSedi();
++    $s->aggiungi($a, $sede);
++    $s->aggiungi($a, ['nominativo' => 'Magazzino di Brescia'] + $sede);
++    $elenco = $s->elenco($a);
++    uguale(2, count($elenco));
++    uguale('Magazzino di Brescia', $elenco[0]->nominativo);
++});
++prova('la sede ha un uuid pubblico univoco e il tecnico come testo', function () use ($sede) {
++    [$s, , $a] = nuovoServizioSedi();
++    $x = $s->aggiungi($a, $sede);
++    $y = $s->aggiungi($a, $sede);
++    uguale(36, strlen($x->uuid));
++    uguale(true, $x->uuid !== $y->uuid, 'uuid diversi');
++    uguale('Luca Neri', $x->tecnico);
++});
++prova('nominativo obbligatorio; indirizzo e tecnico facoltativi', function () use ($sede) {
++    [$s, , $a] = nuovoServizioSedi();
++    $e = lancia(DatiNonValidi::class, fn() => $s->aggiungi($a, ['nominativo' => ' '] + $sede));
++    uguale(true, isset($e->errori['nominativo']));
++    $s->aggiungi($a, ['nominativo' => 'Solo nome']);
++    uguale(1, count($s->elenco($a)));
++});
++prova('rifiuta testi troppo lunghi (anche con lettere accentate)', function () use ($sede) {
++    [$s, , $a] = nuovoServizioSedi();
++    $e = lancia(DatiNonValidi::class, fn() => $s->aggiungi($a, ['tecnico' => str_repeat('à', 191)] + $sede));
++    uguale(true, isset($e->errori['tecnico']));
++    $s->aggiungi($a, ['tecnico' => str_repeat('à', 190)] + $sede); // 190 caratteri = 380 byte: va bene
++    uguale(1, count($s->elenco($a)));
++});
++prova('modifica una sede del proprio cliente', function () use ($sede) {
++    [$s, , $a] = nuovoServizioSedi();
++    $x = $s->aggiungi($a, $sede);
++    $m = $s->modifica($a, (int) $x->id, ['tecnico' => 'Anna Gialli'] + $sede);
++    uguale('Anna Gialli', $m->tecnico);
++    uguale($x->uuid, $m->uuid, 'uuid invariato');
++    uguale(1, count($s->elenco($a)), 'modificata, non duplicata');
++});
++prova('una sede non si tocca passando da un altro cliente', function () use ($sede) {
++    [$s, $repo, $a, $b] = nuovoServizioSedi();
++    $x = $s->aggiungi($a, $sede);
++    lancia(NonTrovato::class, fn() => $s->trova($b, (int) $x->id));
++    lancia(NonTrovato::class, fn() => $s->modifica($b, (int) $x->id, ['nominativo' => 'Intruso'] + $sede));
++    uguale('Stabilimento di Verona', $repo->trova((int) $x->id)->nominativo, 'dato invariato');
++    uguale(0, count($s->elenco($b)), 'l’altro cliente non vede la sede');
++});
++prova('cliente inesistente', function () use ($sede) {
++    [$s] = nuovoServizioSedi();
++    lancia(NonTrovato::class, fn() => $s->aggiungi(999, $sede));
++    lancia(NonTrovato::class, fn() => $s->elenco(999));
++});
++
+ echo "Viste\n";
+ prova('le viste escapano i testi (XSS)', function () use ($validi) {
+     $v = new View(__DIR__ . '/../templates');
+@@ -227,6 +291,20 @@ prova('il profilo mostra i referenti, o dice che non ce ne sono', function () {
+     $html = $v->render('area/profilo', ['cliente' => $c, 'referenti' => [$x]]);
+     uguale(true, str_contains($html, 'Mario Verdi') && str_contains($html, 'RSPP'));
+ });
++prova('le viste delle sedi escapano i testi e gestiscono l’elenco vuoto', function () {
++    $v = new View(__DIR__ . '/../templates');
++    $c = new Gestionale\Domain\Cliente(); $c->nome = 'Rossi';
++    foreach (['area/sedi', 'area/panoramica'] as $vista) {
++        uguale(true, str_contains($v->render($vista, ['cliente' => $c, 'sedi' => []]), 'sedi'), "$vista vuota");
++    }
++    $x = new Gestionale\Domain\Sede();
++    $x->nominativo = '<script>alert(1)</script>'; $x->indirizzo = '"><i>x</i>'; $x->tecnico = '<b>Luca</b>';
++    foreach (['area/sedi', 'area/panoramica'] as $vista) {
++        $html = $v->render($vista, ['cliente' => $c, 'sedi' => [$x]]);
++        uguale(false, str_contains($html, '<script>') || str_contains($html, '<i>x') || str_contains($html, '<b>Luca'), "$vista non escapata");
++        uguale(true, str_contains($html, '&lt;script&gt;'), "$vista mostra il testo");
++    }
++});
+ prova('il layout si disegna con e senza cliente', function () use ($validi) {
+     $v = new View(__DIR__ . '/../templates');
+     $c = new Gestionale\Domain\Cliente(); $c->nome = 'Rossi';

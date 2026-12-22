@@ -1,0 +1,937 @@
+diff --git a/PROGETTO.md b/PROGETTO.md
+index be022cc..dab5e9b 100644
+--- a/PROGETTO.md
++++ b/PROGETTO.md
+@@ -9,7 +9,7 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
+ | Iterazione | Contenuto | Stato |
+ |---|---|---|
+ | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
+-| 2 | Referenti del cliente (massimo 4) | da fare |
++| 2 | Referenti del cliente (massimo 4) | **fatta** |
+ | 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | da fare |
+ | 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
+ | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
+@@ -39,7 +39,7 @@ gestionale/
+ 
+ ## Come aggiungere una funzionalità (schema da ripetere)
+ 
+-Esempio "Sedi": 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/SedeRepository.php`;
++Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/SedeRepository.php`;
+ 2) `Application/SedeService.php` (regole, validazioni, controllo che la sede appartenga al cliente);
+ 3) `Infrastructure/Wpdb/WpdbSedeRepository.php` + nuova tabella in `Installer.php` (e aumento di `GST_VERSION`);
+ 4) test in `tests/` con repository in memoria (prima di toccare WordPress);
+@@ -54,6 +54,10 @@ Esempio "Sedi": 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/Sede
+ - Area clienti su indirizzi virtuali `/area-clienti/...` (rewrite rules + `template_redirect`), layout proprio indipendente dal tema. Richiede permalink non "Semplici".
+ - **Anteprima staff**: l’id del cliente in anteprima sta nei meta dell’utente staff; non si cambia utente e non servono password.
+   Solo chi ha `gst_gestisci` può attivarla (controllato in `WpUtenteCorrente` e testato).
++- Referenti (iterazione 2): tabella `gst_referenti` (nome obbligatorio; ruolo, email e telefono facoltativi), massimo 4 per cliente (`ReferenteService::MASSIMO`).
++  Per ora **non hanno un account di accesso**. Si gestiscono solo dallo staff (pagina *Referenti* dalla lista clienti, `AdminReferenti`);
++  il cliente li vede in sola lettura nel Profilo. Ogni accesso a un referente passa dal cliente (`ReferenteService::trova($clienteId, $id)`).
++  Il limite è controllato nel service con un conteggio: con due salvataggi simultanei potrebbe superarsi di uno (accettato, usano solo lo staff).
+ - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
+ - File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
+ - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).
+diff --git a/gestionale/gestionale/PROGETTO.md b/gestionale/gestionale/PROGETTO.md
+index be022cc..dab5e9b 100644
+--- a/gestionale/gestionale/PROGETTO.md
++++ b/gestionale/gestionale/PROGETTO.md
+@@ -9,7 +9,7 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
+ | Iterazione | Contenuto | Stato |
+ |---|---|---|
+ | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
+-| 2 | Referenti del cliente (massimo 4) | da fare |
++| 2 | Referenti del cliente (massimo 4) | **fatta** |
+ | 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | da fare |
+ | 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
+ | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
+@@ -39,7 +39,7 @@ gestionale/
+ 
+ ## Come aggiungere una funzionalità (schema da ripetere)
+ 
+-Esempio "Sedi": 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/SedeRepository.php`;
++Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/SedeRepository.php`;
+ 2) `Application/SedeService.php` (regole, validazioni, controllo che la sede appartenga al cliente);
+ 3) `Infrastructure/Wpdb/WpdbSedeRepository.php` + nuova tabella in `Installer.php` (e aumento di `GST_VERSION`);
+ 4) test in `tests/` con repository in memoria (prima di toccare WordPress);
+@@ -54,6 +54,10 @@ Esempio "Sedi": 1) oggetto `Domain/Sede.php` + contratto `Domain/Repository/Sede
+ - Area clienti su indirizzi virtuali `/area-clienti/...` (rewrite rules + `template_redirect`), layout proprio indipendente dal tema. Richiede permalink non "Semplici".
+ - **Anteprima staff**: l’id del cliente in anteprima sta nei meta dell’utente staff; non si cambia utente e non servono password.
+   Solo chi ha `gst_gestisci` può attivarla (controllato in `WpUtenteCorrente` e testato).
++- Referenti (iterazione 2): tabella `gst_referenti` (nome obbligatorio; ruolo, email e telefono facoltativi), massimo 4 per cliente (`ReferenteService::MASSIMO`).
++  Per ora **non hanno un account di accesso**. Si gestiscono solo dallo staff (pagina *Referenti* dalla lista clienti, `AdminReferenti`);
++  il cliente li vede in sola lettura nel Profilo. Ogni accesso a un referente passa dal cliente (`ReferenteService::trova($clienteId, $id)`).
++  Il limite è controllato nel service con un conteggio: con due salvataggi simultanei potrebbe superarsi di uno (accettato, usano solo lo staff).
+ - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
+ - File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
+ - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).
+diff --git a/gestionale/gestionale/gestionale.php b/gestionale/gestionale/gestionale.php
+index 106a2d3..c368e7d 100644
+--- a/gestionale/gestionale/gestionale.php
++++ b/gestionale/gestionale/gestionale.php
+@@ -2,7 +2,7 @@
+ /**
+  * Plugin Name: Gestionale
+  * Description: Gestionale clienti, sedi e rapporti di prova con area riservata nel frontend del sito.
+- * Version: 0.1.0
++ * Version: 0.2.0
+  * Requires PHP: 8.0
+  * Text Domain: gestionale
+  *  author: cubico.it@gmail.com
+@@ -10,7 +10,7 @@
+ 
+ defined('ABSPATH') || exit;
+ 
+-define('GST_VERSION', '0.1.0');
++define('GST_VERSION', '0.2.0');
+ define('GST_PATH', plugin_dir_path(__FILE__));
+ define('GST_URL', plugin_dir_url(__FILE__));
+ 
+diff --git a/gestionale/gestionale/src/Application/ReferenteService.php b/gestionale/gestionale/src/Application/ReferenteService.php
+new file mode 100644
+index 0000000..f13e43b
+--- /dev/null
++++ b/gestionale/gestionale/src/Application/ReferenteService.php
+@@ -0,0 +1,136 @@
++<?php
++namespace Gestionale\Application;
++
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\Referente;
++use Gestionale\Domain\Repository\ClienteRepository;
++use Gestionale\Domain\Repository\ReferenteRepository;
++
++/**
++ * Regole dei referenti: al massimo 4 per cliente, e ogni referente si può leggere,
++ * modificare o eliminare solo passando dal cliente a cui appartiene.
++ */
++final class ReferenteService
++{
++    public const MASSIMO = 4;
++
++    public function __construct(
++        private ReferenteRepository $referenti,
++        private ClienteRepository $clienti
++    ) {
++    }
++
++    /** @return Referente[] */
++    public function elenco(int $clienteId): array
++    {
++        $this->controllaCliente($clienteId);
++        return $this->referenti->tuttiDelCliente($clienteId);
++    }
++
++    public function trova(int $clienteId, int $id): Referente
++    {
++        $this->controllaCliente($clienteId);
++        $r = $this->referenti->trova($id);
++        if ($r === null || $r->clienteId !== $clienteId) {
++            throw new NonTrovato("Referente $id non trovato.");
++        }
++        return $r;
++    }
++
++    public function puoAggiungere(int $clienteId): bool
++    {
++        return $this->referenti->contaDelCliente($clienteId) < self::MASSIMO;
++    }
++
++    /**
++     * @param array{nome?:string, ruolo?:string, email?:string, telefono?:string} $dati
++     * @throws DatiNonValidi
++     */
++    public function aggiungi(int $clienteId, array $dati): Referente
++    {
++        $this->controllaCliente($clienteId);
++        $d = $this->pulisci($dati);
++        $errori = $this->valida($d);
++        if (!$this->puoAggiungere($clienteId)) {
++            $errori['limite'] = 'Questo cliente ha già ' . self::MASSIMO . ' referenti: elimina o modifica uno di quelli esistenti.';
++        }
++        if ($errori) {
++            throw new DatiNonValidi($errori);
++        }
++        $r = new Referente();
++        $r->clienteId = $clienteId;
++        $r->creatoIl  = gmdate('Y-m-d H:i:s');
++        return $this->referenti->salva($this->compila($r, $d));
++    }
++
++    /** @throws DatiNonValidi|NonTrovato */
++    public function modifica(int $clienteId, int $id, array $dati): Referente
++    {
++        $r = $this->trova($clienteId, $id);
++        $d = $this->pulisci($dati);
++        $errori = $this->valida($d);
++        if ($errori) {
++            throw new DatiNonValidi($errori);
++        }
++        return $this->referenti->salva($this->compila($r, $d));
++    }
++
++    /** @throws NonTrovato */
++    public function elimina(int $clienteId, int $id): void
++    {
++        $this->referenti->elimina($this->trova($clienteId, $id)->id);
++    }
++
++    private function controllaCliente(int $clienteId): void
++    {
++        if ($this->clienti->trova($clienteId) === null) {
++            throw new NonTrovato("Cliente $clienteId non trovato.");
++        }
++    }
++
++    private function compila(Referente $r, array $d): Referente
++    {
++        $r->nome     = $d['nome'];
++        $r->ruolo    = $d['ruolo'];
++        $r->email    = $d['email'];
++        $r->telefono = $d['telefono'];
++        return $r;
++    }
++
++    /** @return array{nome:string, ruolo:string, email:string, telefono:string} */
++    private function pulisci(array $dati): array
++    {
++        return [
++            'nome'     => trim((string) ($dati['nome'] ?? '')),
++            'ruolo'    => trim((string) ($dati['ruolo'] ?? '')),
++            'email'    => strtolower(trim((string) ($dati['email'] ?? ''))),
++            'telefono' => trim((string) ($dati['telefono'] ?? '')),
++        ];
++    }
++
++    /** @return array<string,string> */
++    private function valida(array $d): array
++    {
++        $e = [];
++        if ($d['nome'] === '') {
++            $e['nome'] = 'Il nome è obbligatorio.';
++        } elseif (mb_strlen($d['nome']) > 190) {
++            $e['nome'] = 'Il nome è troppo lungo (massimo 190 caratteri).';
++        }
++        if (mb_strlen($d['ruolo']) > 100) {
++            $e['ruolo'] = 'Il ruolo è troppo lungo (massimo 100 caratteri).';
++        }
++        if ($d['email'] !== '') {
++            if (mb_strlen($d['email']) > 190) {
++                $e['email'] = 'L’email è troppo lunga (massimo 190 caratteri).';
++            } elseif (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) {
++                $e['email'] = 'L’email non è valida.';
++            }
++        }
++        if (mb_strlen($d['telefono']) > 50) {
++            $e['telefono'] = 'Il telefono è troppo lungo (massimo 50 caratteri).';
++        }
++        return $e;
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Referente.php b/gestionale/gestionale/src/Domain/Referente.php
+new file mode 100644
+index 0000000..5ebe01d
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Referente.php
+@@ -0,0 +1,42 @@
++<?php
++namespace Gestionale\Domain;
++
++/**
++ * Una persona di riferimento del cliente (massimo 4 per cliente).
++ * Oggetto semplice: solo dati. Per ora non ha un account di accesso.
++ */
++final class Referente
++{
++    public ?int $id = null;
++    public int $clienteId = 0;
++    public string $nome = '';
++    public string $ruolo = '';
++    public string $email = '';
++    public string $telefono = '';
++    public string $creatoIl = '';
++
++    public static function daRiga(array $r): self
++    {
++        $x = new self();
++        $x->id        = (int) $r['id'];
++        $x->clienteId = (int) $r['cliente_id'];
++        $x->nome      = (string) $r['nome'];
++        $x->ruolo     = (string) $r['ruolo'];
++        $x->email     = (string) $r['email'];
++        $x->telefono  = (string) $r['telefono'];
++        $x->creatoIl  = (string) $r['creato_il'];
++        return $x;
++    }
++
++    public function inRiga(): array
++    {
++        return [
++            'cliente_id' => $this->clienteId,
++            'nome'       => $this->nome,
++            'ruolo'      => $this->ruolo,
++            'email'      => $this->email,
++            'telefono'   => $this->telefono,
++            'creato_il'  => $this->creatoIl,
++        ];
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/ReferenteRepository.php b/gestionale/gestionale/src/Domain/Repository/ReferenteRepository.php
+new file mode 100644
+index 0000000..15a8dbb
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Repository/ReferenteRepository.php
+@@ -0,0 +1,20 @@
++<?php
++namespace Gestionale\Domain\Repository;
++
++use Gestionale\Domain\Referente;
++
++/** Contratto per leggere e salvare i referenti dei clienti. */
++interface ReferenteRepository
++{
++    public function trova(int $id): ?Referente;
++
++    /** @return Referente[] in ordine di inserimento */
++    public function tuttiDelCliente(int $clienteId): array;
++
++    public function contaDelCliente(int $clienteId): int;
++
++    /** Inserisce (se id è null) o aggiorna. Restituisce il referente con l'id valorizzato. */
++    public function salva(Referente $referente): Referente;
++
++    public function elimina(int $id): void;
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php b/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
+index 6872290..bd331ee 100644
+--- a/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
++++ b/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
+@@ -31,6 +31,18 @@ final class Installer
+   KEY nome (nome)
+ ) $cc;");
+ 
++        dbDelta("CREATE TABLE {$p}gst_referenti (
++  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  cliente_id BIGINT UNSIGNED NOT NULL,
++  nome VARCHAR(190) NOT NULL,
++  ruolo VARCHAR(100) NOT NULL DEFAULT '',
++  email VARCHAR(190) NOT NULL DEFAULT '',
++  telefono VARCHAR(50) NOT NULL DEFAULT '',
++  creato_il DATETIME NOT NULL,
++  PRIMARY KEY  (id),
++  KEY cliente_id (cliente_id)
++) $cc;");
++
+         update_option('gst_db_version', GST_VERSION);
+     }
+ 
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbReferenteRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbReferenteRepository.php
+new file mode 100644
+index 0000000..f713e1e
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbReferenteRepository.php
+@@ -0,0 +1,58 @@
++<?php
++namespace Gestionale\Infrastructure\Wpdb;
++
++use Gestionale\Domain\Referente;
++use Gestionale\Domain\Repository\ReferenteRepository;
++
++/** Legge e scrive i referenti nella tabella {prefisso}gst_referenti. L'SQL vive solo qui. */
++final class WpdbReferenteRepository implements ReferenteRepository
++{
++    private string $tabella;
++
++    public function __construct(private \wpdb $db)
++    {
++        $this->tabella = $db->prefix . 'gst_referenti';
++    }
++
++    public function trova(int $id): ?Referente
++    {
++        $riga = $this->db->get_row($this->db->prepare("SELECT * FROM {$this->tabella} WHERE id = %d", $id), ARRAY_A);
++        return $riga ? Referente::daRiga($riga) : null;
++    }
++
++    public function tuttiDelCliente(int $clienteId): array
++    {
++        $righe = $this->db->get_results(
++            $this->db->prepare("SELECT * FROM {$this->tabella} WHERE cliente_id = %d ORDER BY id ASC", $clienteId),
++            ARRAY_A
++        ) ?: [];
++        return array_map([Referente::class, 'daRiga'], $righe);
++    }
++
++    public function contaDelCliente(int $clienteId): int
++    {
++        return (int) $this->db->get_var(
++            $this->db->prepare("SELECT COUNT(*) FROM {$this->tabella} WHERE cliente_id = %d", $clienteId)
++        );
++    }
++
++    public function salva(Referente $referente): Referente
++    {
++        if ($referente->id === null) {
++            if ($this->db->insert($this->tabella, $referente->inRiga()) === false) {
++                throw new \RuntimeException('Salvataggio referente non riuscito: ' . $this->db->last_error);
++            }
++            $referente->id = (int) $this->db->insert_id;
++        } else {
++            if ($this->db->update($this->tabella, $referente->inRiga(), ['id' => $referente->id]) === false) {
++                throw new \RuntimeException('Aggiornamento referente non riuscito: ' . $this->db->last_error);
++            }
++        }
++        return $referente;
++    }
++
++    public function elimina(int $id): void
++    {
++        $this->db->delete($this->tabella, ['id' => $id]);
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/AdminClienti.php b/gestionale/gestionale/src/Wp/AdminClienti.php
+index b558837..8495e33 100644
+--- a/gestionale/gestionale/src/Wp/AdminClienti.php
++++ b/gestionale/gestionale/src/Wp/AdminClienti.php
+@@ -18,6 +18,7 @@ final class AdminClienti
+ 
+     public function __construct(
+         private ClienteService $clienti,
++        private AdminReferenti $referenti,
+         private UtenteCorrente $utente,
+         private View $view
+     ) {
+@@ -48,6 +49,12 @@ final class AdminClienti
+             $this->form(null, $flash);
+             return;
+         }
++        if ($azione === 'referenti') {
++            if ($this->referenti->pagina((int) ($_GET['id'] ?? 0))) {
++                return;
++            }
++            $flash = ['tipo' => 'errore', 'testo' => 'Cliente non trovato.'];
++        }
+         if ($azione === 'modifica') {
+             try {
+                 $this->form($this->clienti->trova((int) ($_GET['id'] ?? 0)), $flash);
+@@ -67,6 +74,7 @@ final class AdminClienti
+                 'cliente'     => $c,
+                 'creato'      => wp_date('d/m/Y', strtotime($c->creatoIl . ' UTC')),
+                 'urlModifica' => $this->urlPagina(['azione' => 'modifica', 'id' => $c->id]),
++                'urlReferenti' => AdminReferenti::urlElenco((int) $c->id),
+             ];
+         }
+ 
+diff --git a/gestionale/gestionale/src/Wp/AdminReferenti.php b/gestionale/gestionale/src/Wp/AdminReferenti.php
+new file mode 100644
+index 0000000..4e587e0
+--- /dev/null
++++ b/gestionale/gestionale/src/Wp/AdminReferenti.php
+@@ -0,0 +1,154 @@
++<?php
++namespace Gestionale\Wp;
++
++use Gestionale\Application\ClienteService;
++use Gestionale\Application\ReferenteService;
++use Gestionale\Application\UtenteCorrente;
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Presentazione\View;
++
++/**
++ * Referenti di un cliente (massimo 4), gestiti dallo staff in wp-admin.
++ * La pagina si apre da AdminClienti (azione "referenti"); le azioni passano da admin-post.php
++ * e sono protette da permesso + nonce.
++ */
++final class AdminReferenti
++{
++    private const PAGINA = 'gestionale';
++
++    public function __construct(
++        private ReferenteService $referenti,
++        private ClienteService $clienti,
++        private UtenteCorrente $utente,
++        private View $view
++    ) {
++    }
++
++    public function registra(): void
++    {
++        add_action('admin_post_gst_salva_referente', [$this, 'salva']);
++        add_action('admin_post_gst_elimina_referente', [$this, 'elimina']);
++    }
++
++    public static function urlElenco(int $clienteId, array $extra = []): string
++    {
++        return add_query_arg(
++            array_merge(['page' => self::PAGINA, 'azione' => 'referenti', 'id' => $clienteId], $extra),
++            admin_url('admin.php')
++        );
++    }
++
++    /** Disegna la pagina dei referenti di un cliente. Restituisce false se il cliente non esiste. */
++    public function pagina(int $clienteId): bool
++    {
++        try {
++            $cliente = $this->clienti->trova($clienteId);
++            $elenco  = $this->referenti->elenco($clienteId);
++        } catch (NonTrovato $e) {
++            return false;
++        }
++
++        $modifica = null;
++        $idModifica = (int) ($_GET['referente'] ?? 0);
++        if ($idModifica > 0) {
++            try {
++                $modifica = $this->referenti->trova($clienteId, $idModifica);
++            } catch (NonTrovato $e) {
++                $modifica = null;
++            }
++        }
++
++        $righe = [];
++        foreach ($elenco as $r) {
++            $righe[] = ['referente' => $r, 'urlModifica' => self::urlElenco($clienteId, ['referente' => $r->id])];
++        }
++        $esito = $this->prendi('form') ?? ['errori' => [], 'vecchi' => []];
++
++        echo $this->view->render('admin/referenti', [
++            'cliente'        => $cliente,
++            'righe'          => $righe,
++            'massimo'        => ReferenteService::MASSIMO,
++            'puoAggiungere'  => $this->referenti->puoAggiungere($clienteId),
++            'modifica'       => $modifica,
++            'errori'         => $esito['errori'],
++            'vecchi'         => $esito['vecchi'],
++            'flash'          => $this->prendi('flash'),
++            'urlAdminPost'   => admin_url('admin-post.php'),
++            'urlClienti'     => add_query_arg(['page' => self::PAGINA], admin_url('admin.php')),
++            'urlPagina'      => self::urlElenco($clienteId),
++            'campiSicurezza' => wp_nonce_field('gst_salva_referente', '_wpnonce', true, false),
++            'nonceElimina'   => wp_create_nonce('gst_elimina_referente'),
++        ]);
++        return true;
++    }
++
++    public function salva(): void
++    {
++        $this->controlla('gst_salva_referente');
++        $clienteId = (int) ($_POST['cliente_id'] ?? 0);
++        $id = (int) ($_POST['id'] ?? 0);
++        $dati = [
++            'nome'     => sanitize_text_field((string) wp_unslash($_POST['nome'] ?? '')),
++            'ruolo'    => sanitize_text_field((string) wp_unslash($_POST['ruolo'] ?? '')),
++            'email'    => sanitize_email((string) wp_unslash($_POST['email'] ?? '')),
++            'telefono' => sanitize_text_field((string) wp_unslash($_POST['telefono'] ?? '')),
++        ];
++
++        try {
++            if ($id > 0) {
++                $this->referenti->modifica($clienteId, $id, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Referente aggiornato.']);
++            } else {
++                $this->referenti->aggiungi($clienteId, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Referente aggiunto.']);
++            }
++            wp_safe_redirect(self::urlElenco($clienteId));
++        } catch (DatiNonValidi $e) {
++            $this->ricorda('form', ['errori' => $e->errori, 'vecchi' => $dati]);
++            wp_safe_redirect(self::urlElenco($clienteId, $id > 0 ? ['referente' => $id] : []));
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Cliente o referente non trovato.']);
++            wp_safe_redirect(self::urlElenco($clienteId));
++        }
++        exit;
++    }
++
++    public function elimina(): void
++    {
++        $this->controlla('gst_elimina_referente');
++        $clienteId = (int) ($_POST['cliente_id'] ?? 0);
++        try {
++            $this->referenti->elimina($clienteId, (int) ($_POST['id'] ?? 0));
++            $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Referente eliminato.']);
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Referente non trovato.']);
++        }
++        wp_safe_redirect(self::urlElenco($clienteId));
++        exit;
++    }
++
++    private function controlla(string $azione): void
++    {
++        if (!current_user_can(Auth::CAP_STAFF)) {
++            wp_die('Permesso negato.', 403);
++        }
++        check_admin_referer($azione);
++    }
++
++    private function ricorda(string $chiave, array $valore): void
++    {
++        set_transient("gst_ref_{$chiave}_" . $this->utente->id(), $valore, 60);
++    }
++
++    private function prendi(string $chiave): ?array
++    {
++        $k = "gst_ref_{$chiave}_" . $this->utente->id();
++        $valore = get_transient($k);
++        if ($valore === false) {
++            return null;
++        }
++        delete_transient($k);
++        return $valore;
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/AreaClienti.php b/gestionale/gestionale/src/Wp/AreaClienti.php
+index 97fdc46..4474909 100644
+--- a/gestionale/gestionale/src/Wp/AreaClienti.php
++++ b/gestionale/gestionale/src/Wp/AreaClienti.php
+@@ -2,6 +2,7 @@
+ namespace Gestionale\Wp;
+ 
+ use Gestionale\Application\ClienteCorrente;
++use Gestionale\Application\ReferenteService;
+ use Gestionale\Presentazione\View;
+ 
+ /**
+@@ -16,7 +17,11 @@ final class AreaClienti
+     public const BASE = 'area-clienti';
+     public const VAR  = 'gst_vista';
+ 
+-    public function __construct(private ClienteCorrente $corrente, private View $view)
++    public function __construct(
++        private ClienteCorrente $corrente,
++        private ReferenteService $referenti,
++        private View $view
++    )
+     {
+     }
+ 
+@@ -74,7 +79,11 @@ final class AreaClienti
+             return;
+         }
+         $titoli = ['panoramica' => 'Panoramica', 'profilo' => 'Profilo'];
+-        $this->mostra('area/' . $vista, ['cliente' => $cliente], $titoli[$vista], $vista);
++        $dati = ['cliente' => $cliente];
++        if ($vista === 'profilo') {
++            $dati['referenti'] = $this->referenti->elenco((int) $cliente->id);
++        }
++        $this->mostra('area/' . $vista, $dati, $titoli[$vista], $vista);
+     }
+ 
+     private function login(): void
+diff --git a/gestionale/gestionale/src/Wp/Plugin.php b/gestionale/gestionale/src/Wp/Plugin.php
+index 16f6fbb..eec504e 100644
+--- a/gestionale/gestionale/src/Wp/Plugin.php
++++ b/gestionale/gestionale/src/Wp/Plugin.php
+@@ -3,8 +3,10 @@ namespace Gestionale\Wp;
+ 
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ClienteService;
++use Gestionale\Application\ReferenteService;
+ use Gestionale\Infrastructure\Migrations\Installer;
+ use Gestionale\Infrastructure\Wpdb\WpdbClienteRepository;
++use Gestionale\Infrastructure\Wpdb\WpdbReferenteRepository;
+ use Gestionale\Presentazione\View;
+ 
+ /**
+@@ -22,13 +24,16 @@ final class Plugin
+         $utente     = new WpUtenteCorrente();
+         $servizio   = new ClienteService($repository, new WpAccountGateway());
+         $corrente   = new ClienteCorrente($repository, $utente);
++        $referenti  = new ReferenteService(new WpdbReferenteRepository($wpdb), $repository);
+         $view       = new View(GST_PATH . 'templates');
+ 
+         (new Auth())->registra();
+-        (new AreaClienti($corrente, $view))->registra();
++        (new AreaClienti($corrente, $referenti, $view))->registra();
+ 
+         if (is_admin()) {
+-            (new AdminClienti($servizio, $utente, $view))->registra();
++            $adminReferenti = new AdminReferenti($referenti, $servizio, $utente, $view);
++            $adminReferenti->registra();
++            (new AdminClienti($servizio, $adminReferenti, $utente, $view))->registra();
+         }
+     }
+ 
+diff --git a/gestionale/gestionale/templates/admin/elenco.php b/gestionale/gestionale/templates/admin/elenco.php
+index 5590f30..2c425fb 100644
+--- a/gestionale/gestionale/templates/admin/elenco.php
++++ b/gestionale/gestionale/templates/admin/elenco.php
+@@ -26,6 +26,7 @@
+         <td><?= $this->e($r['creato']) ?></td>
+         <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+           <a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a>
++          <a class="button" href="<?= $this->e($r['urlReferenti']) ?>">Referenti</a>
+           <form method="post" action="<?= $this->e($urlAdminPost) ?>" target="_blank">
+             <input type="hidden" name="action" value="gst_anteprima_avvia">
+             <input type="hidden" name="id" value="<?= (int) $c->id ?>">
+diff --git a/gestionale/gestionale/templates/admin/referenti.php b/gestionale/gestionale/templates/admin/referenti.php
+new file mode 100644
+index 0000000..b9626af
+--- /dev/null
++++ b/gestionale/gestionale/templates/admin/referenti.php
+@@ -0,0 +1,75 @@
++<?php
++$valore = static fn(string $k) => $vecchi[$k] ?? ($modifica ? $modifica->$k : '');
++?>
++<div class="wrap">
++  <h1>Referenti di <?= $this->e($cliente->nome) ?></h1>
++  <p><a href="<?= $this->e($urlClienti) ?>">← Torna ai clienti</a></p>
++
++  <?php if ($flash): ?>
++    <div class="notice notice-<?= $flash['tipo'] === 'ok' ? 'success' : 'error' ?>"><p><?= $this->e($flash['testo']) ?></p></div>
++  <?php endif; ?>
++  <?php if (isset($errori['limite'])): ?>
++    <div class="notice notice-error"><p><?= $this->e($errori['limite']) ?></p></div>
++  <?php endif; ?>
++
++  <p class="description">Massimo <?= (int) $massimo ?> referenti per cliente (ora: <?= count($righe) ?>).</p>
++
++  <table class="widefat striped" style="margin-top:12px">
++    <thead><tr><th>Nome</th><th>Ruolo</th><th>Email</th><th>Telefono</th><th>Azioni</th></tr></thead>
++    <tbody>
++    <?php if (!$righe): ?>
++      <tr><td colspan="5">Nessun referente. Aggiungine uno con il modulo qui sotto.</td></tr>
++    <?php endif; ?>
++    <?php foreach ($righe as $r): $x = $r['referente']; ?>
++      <tr>
++        <td><strong><?= $this->e($x->nome) ?></strong></td>
++        <td><?= $this->e($x->ruolo) ?></td>
++        <td><?= $this->e($x->email) ?></td>
++        <td><?= $this->e($x->telefono) ?></td>
++        <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
++          <a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a>
++          <form method="post" action="<?= $this->e($urlAdminPost) ?>" onsubmit="return confirm('Eliminare questo referente?');">
++            <input type="hidden" name="action" value="gst_elimina_referente">
++            <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>">
++            <input type="hidden" name="id" value="<?= (int) $x->id ?>">
++            <input type="hidden" name="_wpnonce" value="<?= $this->e($nonceElimina) ?>">
++            <button type="submit" class="button">Elimina</button>
++          </form>
++        </td>
++      </tr>
++    <?php endforeach; ?>
++    </tbody>
++  </table>
++
++  <?php if ($modifica || $puoAggiungere): ?>
++    <h2 style="margin-top:28px"><?= $modifica ? 'Modifica referente' : 'Aggiungi referente' ?></h2>
++    <form method="post" action="<?= $this->e($urlAdminPost) ?>">
++      <input type="hidden" name="action" value="gst_salva_referente">
++      <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>">
++      <input type="hidden" name="id" value="<?= $modifica ? (int) $modifica->id : 0 ?>">
++      <?= $campiSicurezza ?>
++      <table class="form-table" role="presentation">
++        <?php foreach ([
++          'nome'     => ['Nome e cognome', 'text', true],
++          'ruolo'    => ['Ruolo', 'text', false],
++          'email'    => ['Email', 'email', false],
++          'telefono' => ['Telefono', 'text', false],
++        ] as $campo => [$etichetta, $tipo, $obbligatorio]): ?>
++          <tr>
++            <th scope="row"><label for="<?= $campo ?>"><?= $etichetta ?><?= $obbligatorio ? ' *' : '' ?></label></th>
++            <td>
++              <input class="regular-text" type="<?= $tipo ?>" id="<?= $campo ?>" name="<?= $campo ?>" value="<?= $this->e($valore($campo)) ?>">
++              <?php if (isset($errori[$campo])): ?><p class="description" style="color:#b32d2e"><?= $this->e($errori[$campo]) ?></p><?php endif; ?>
++            </td>
++          </tr>
++        <?php endforeach; ?>
++      </table>
++      <p class="submit">
++        <button type="submit" class="button button-primary"><?= $modifica ? 'Salva modifiche' : 'Aggiungi referente' ?></button>
++        <?php if ($modifica): ?><a class="button" href="<?= $this->e($urlPagina) ?>">Annulla</a><?php endif; ?>
++      </p>
++    </form>
++  <?php else: ?>
++    <div class="notice notice-warning inline"><p>Raggiunto il limite di <?= (int) $massimo ?> referenti: elimina o modifica uno di quelli esistenti.</p></div>
++  <?php endif; ?>
++</div>
+diff --git a/gestionale/gestionale/templates/area/profilo.php b/gestionale/gestionale/templates/area/profilo.php
+index 2bfbd73..cbcf724 100644
+--- a/gestionale/gestionale/templates/area/profilo.php
++++ b/gestionale/gestionale/templates/area/profilo.php
+@@ -5,4 +5,21 @@
+   <dt>Email di accesso</dt><dd><?= $this->e($cliente->email) ?></dd>
+   <dt>Telefono</dt><dd><?= $cliente->telefono !== '' ? $this->e($cliente->telefono) : '–' ?></dd>
+ </dl>
++
++<h2>Referenti</h2>
++<?php if (!$referenti): ?>
++  <p class="vuoto">Nessun referente indicato.</p>
++<?php else: ?>
++  <div class="blocchi">
++    <?php foreach ($referenti as $r): ?>
++      <section class="blocco">
++        <h2><?= $this->e($r->nome) ?></h2>
++        <?php if ($r->ruolo !== ''): ?><p class="sottotitolo"><?= $this->e($r->ruolo) ?></p><?php endif; ?>
++        <?php if ($r->email !== ''): ?><p><a href="mailto:<?= $this->e($r->email) ?>"><?= $this->e($r->email) ?></a></p><?php endif; ?>
++        <?php if ($r->telefono !== ''): ?><p><?= $this->e($r->telefono) ?></p><?php endif; ?>
++      </section>
++    <?php endforeach; ?>
++  </div>
++<?php endif; ?>
++
+ <p class="nota">Per modificare questi dati scrivi al nostro ufficio.</p>
+diff --git a/gestionale/gestionale/tests/Doppi.php b/gestionale/gestionale/tests/Doppi.php
+index cd5fedd..70ac529 100644
+--- a/gestionale/gestionale/tests/Doppi.php
++++ b/gestionale/gestionale/tests/Doppi.php
+@@ -4,6 +4,8 @@ namespace Gestionale\Tests;
+ use Gestionale\Application\AccountGateway;
+ use Gestionale\Application\UtenteCorrente;
+ use Gestionale\Domain\Cliente;
++use Gestionale\Domain\Referente;
++use Gestionale\Domain\Repository\ReferenteRepository;
+ use Gestionale\Domain\Repository\ClienteRepository;
+ 
+ /** Repository "finto": tiene i clienti in memoria, senza database. */
+@@ -38,6 +40,32 @@ class MemoriaClienteRepository implements ClienteRepository
+     }
+ }
+ 
++/** Referenti in memoria, senza database. */
++final class MemoriaReferenteRepository implements ReferenteRepository
++{
++    /** @var array<int,Referente> */
++    public array $referenti = [];
++    private int $prossimo = 1;
++
++    public function trova(int $id): ?Referente { return $this->referenti[$id] ?? null; }
++
++    public function tuttiDelCliente(int $clienteId): array
++    {
++        return array_values(array_filter($this->referenti, fn($r) => $r->clienteId === $clienteId));
++    }
++
++    public function contaDelCliente(int $clienteId): int { return count($this->tuttiDelCliente($clienteId)); }
++
++    public function salva(Referente $r): Referente
++    {
++        $r->id ??= $this->prossimo++;
++        $this->referenti[$r->id] = $r;
++        return $r;
++    }
++
++    public function elimina(int $id): void { unset($this->referenti[$id]); }
++}
++
+ /** Simula un database che si rompe al salvataggio. */
+ final class RepositoryRotto extends MemoriaClienteRepository
+ {
+diff --git a/gestionale/gestionale/tests/run.php b/gestionale/gestionale/tests/run.php
+index 9b6d22c..e854490 100644
+--- a/gestionale/gestionale/tests/run.php
++++ b/gestionale/gestionale/tests/run.php
+@@ -8,10 +8,11 @@ require __DIR__ . '/Doppi.php';
+ 
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ClienteService;
++use Gestionale\Application\ReferenteService;
+ use Gestionale\Domain\Eccezioni\DatiNonValidi;
+ use Gestionale\Domain\Eccezioni\NonTrovato;
+ use Gestionale\Presentazione\View;
+-use Gestionale\Tests\{AccountFinto, MemoriaClienteRepository, RepositoryRotto, UtenteFinto};
++use Gestionale\Tests\{AccountFinto, MemoriaClienteRepository, MemoriaReferenteRepository, RepositoryRotto, UtenteFinto};
+ 
+ $ok = 0; $ko = 0;
+ function prova(string $nome, callable $f): void
+@@ -40,6 +41,15 @@ function nuovoServizio(?MemoriaClienteRepository $repo = null, ?AccountFinto $ac
+     $acc  ??= new AccountFinto();
+     return [new ClienteService($repo, $acc), $repo, $acc];
+ }
++/** @return array{ReferenteService, MemoriaReferenteRepository, int, int} servizio, repo, id cliente A, id cliente B */
++function nuovoServizioReferenti(): array
++{
++    [$clienti, $repoClienti] = nuovoServizio();
++    $a = $clienti->crea(['nome' => 'Rossi Srl', 'email' => 'a@rossi.it'])['cliente'];
++    $b = $clienti->crea(['nome' => 'Bianchi Spa', 'email' => 'b@bianchi.it'])['cliente'];
++    $repo = new MemoriaReferenteRepository();
++    return [new ReferenteService($repo, $repoClienti), $repo, (int) $a->id, (int) $b->id];
++}
+ $validi = ['nome' => 'Rossi Srl', 'indirizzo' => 'Via Roma 1, Verona', 'email' => 'Info@Rossi.it', 'telefono' => '045 123456'];
+ 
+ echo "Creazione cliente\n";
+@@ -141,14 +151,81 @@ prova('un cliente non può attivare l’anteprima', function () use ($validi) {
+     uguale($a->id, (new ClienteCorrente($repo, $utente))->cliente()?->id, 'vede solo se stesso');
+ });
+ 
++echo "Referenti\n";
++$persona = ['nome' => 'Mario Verdi', 'ruolo' => 'Responsabile sicurezza', 'email' => 'Mario@Rossi.it', 'telefono' => '333 1234567'];
++prova('aggiunge un referente e normalizza l’email', function () use ($persona) {
++    [$s, $repo, $a] = nuovoServizioReferenti();
++    $r = $s->aggiungi($a, $persona);
++    uguale('mario@rossi.it', $r->email);
++    uguale($a, $r->clienteId);
++    uguale(1, count($s->elenco($a)));
++});
++prova('nome obbligatorio, email facoltativa ma valida se presente', function () use ($persona) {
++    [$s, , $a] = nuovoServizioReferenti();
++    $e = lancia(DatiNonValidi::class, fn() => $s->aggiungi($a, ['nome' => ' '] + $persona));
++    uguale(true, isset($e->errori['nome']));
++    $e = lancia(DatiNonValidi::class, fn() => $s->aggiungi($a, ['email' => 'non-una-email'] + $persona));
++    uguale(true, isset($e->errori['email']));
++    $s->aggiungi($a, ['email' => '', 'telefono' => ''] + $persona); // solo nome e ruolo: va bene
++    uguale(1, count($s->elenco($a)));
++});
++prova('massimo 4 referenti per cliente', function () use ($persona) {
++    [$s, , $a, $b] = nuovoServizioReferenti();
++    for ($i = 1; $i <= 4; $i++) { $s->aggiungi($a, ['nome' => "Persona $i"] + $persona); }
++    uguale(false, $s->puoAggiungere($a));
++    $e = lancia(DatiNonValidi::class, fn() => $s->aggiungi($a, ['nome' => 'Quinta'] + $persona));
++    uguale(true, isset($e->errori['limite']));
++    uguale(4, count($s->elenco($a)), 'il quinto non è stato salvato');
++    $s->aggiungi($b, $persona); // il limite è per cliente, non globale
++    uguale(1, count($s->elenco($b)));
++});
++prova('eliminando un referente si libera un posto', function () use ($persona) {
++    [$s, , $a] = nuovoServizioReferenti();
++    for ($i = 1; $i <= 4; $i++) { $r = $s->aggiungi($a, ['nome' => "P$i"] + $persona); }
++    $s->elimina($a, (int) $r->id);
++    uguale(true, $s->puoAggiungere($a));
++    $s->aggiungi($a, ['nome' => 'Nuovo'] + $persona);
++    uguale(4, count($s->elenco($a)));
++});
++prova('modifica un referente del proprio cliente', function () use ($persona) {
++    [$s, , $a] = nuovoServizioReferenti();
++    $r = $s->aggiungi($a, $persona);
++    $m = $s->modifica($a, (int) $r->id, ['nome' => 'Mario Bianchi'] + $persona);
++    uguale('Mario Bianchi', $m->nome);
++    uguale(1, count($s->elenco($a)), 'modificato, non duplicato');
++});
++prova('un referente non si tocca passando da un altro cliente', function () use ($persona) {
++    [$s, $repo, $a, $b] = nuovoServizioReferenti();
++    $r = $s->aggiungi($a, $persona);
++    lancia(NonTrovato::class, fn() => $s->trova($b, (int) $r->id));
++    lancia(NonTrovato::class, fn() => $s->modifica($b, (int) $r->id, ['nome' => 'Intruso'] + $persona));
++    lancia(NonTrovato::class, fn() => $s->elimina($b, (int) $r->id));
++    uguale('Mario Verdi', $repo->trova((int) $r->id)->nome, 'dato invariato');
++});
++prova('cliente inesistente', function () use ($persona) {
++    [$s] = nuovoServizioReferenti();
++    lancia(NonTrovato::class, fn() => $s->aggiungi(999, $persona));
++    lancia(NonTrovato::class, fn() => $s->elenco(999));
++});
++
+ echo "Viste\n";
+ prova('le viste escapano i testi (XSS)', function () use ($validi) {
+     $v = new View(__DIR__ . '/../templates');
+     $c = new Gestionale\Domain\Cliente();
+     $c->nome = '<script>alert(1)</script>'; $c->email = 'a@b.it';
+-    $html = $v->render('area/profilo', ['cliente' => $c]);
++    $x = new Gestionale\Domain\Referente(); $x->nome = '<b onmouseover=1>Ref</b>'; $x->email = '"><i>@x.it';
++    $html = $v->render('area/profilo', ['cliente' => $c, 'referenti' => [$x]]);
+     uguale(false, str_contains($html, '<script>'), 'script non deve passare');
+     uguale(true, str_contains($html, '&lt;script&gt;'));
++    uguale(false, str_contains($html, '<b onmouseover') || str_contains($html, '"><i>'), 'referente non escapato');
++});
++prova('il profilo mostra i referenti, o dice che non ce ne sono', function () {
++    $v = new View(__DIR__ . '/../templates');
++    $c = new Gestionale\Domain\Cliente(); $c->nome = 'Rossi';
++    uguale(true, str_contains($v->render('area/profilo', ['cliente' => $c, 'referenti' => []]), 'Nessun referente'));
++    $x = new Gestionale\Domain\Referente(); $x->nome = 'Mario Verdi'; $x->ruolo = 'RSPP';
++    $html = $v->render('area/profilo', ['cliente' => $c, 'referenti' => [$x]]);
++    uguale(true, str_contains($html, 'Mario Verdi') && str_contains($html, 'RSPP'));
+ });
+ prova('il layout si disegna con e senza cliente', function () use ($validi) {
+     $v = new View(__DIR__ . '/../templates');
