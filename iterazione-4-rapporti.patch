@@ -1,0 +1,3480 @@
+diff --git a/PROGETTO.md b/PROGETTO.md
+index 8933567..cf872b6 100644
+--- a/PROGETTO.md
++++ b/PROGETTO.md
+@@ -11,7 +11,7 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
+ | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
+ | 2 | Referenti del cliente (massimo 4) | **fatta** |
+ | 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | **fatta** |
+-| 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
++| 4 | Rapporti di prova: periodi, punti di monitoraggio (colonne gialle del foglio Excel), documenti per periodo e generali | **fatta** |
+ | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
+ 
+ ## Principio guida
+@@ -61,10 +61,25 @@ Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Se
+ - Sedi (iterazione 3): tabella `gst_sedi` (nominativo obbligatorio; indirizzo e tecnico addetto facoltativi), nessun limite per cliente.
+   Il **tecnico addetto è un testo libero** (non un utente WordPress): se servirà filtrare per tecnico o avvisarlo, andrà collegato a un utente staff.
+   Si gestiscono solo dallo staff (pagina *Sedi* dalla lista clienti, `AdminSedi`); il cliente le vede in sola lettura (menu *Sedi* e Panoramica).
+-  **Nessuna eliminazione di sedi** (da decidere con l'iterazione 4: i rapporti di prova collegati non devono restare orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
+-  La sede ha già un `uuid` pubblico, pronto per una futura pagina di dettaglio (es. `/area-clienti/sedi/<uuid>/`, da fare con i rapporti); oggi non è usato negli URL.
++  **Nessuna eliminazione di sedi** (ora che esistono i rapporti collegati, resta così per non lasciarli orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
++  La sede ha un `uuid` pubblico, usato nell'indirizzo della sua pagina di dettaglio per il cliente (`/area-clienti/sedi/<uuid>/`, iterazione 4).
+ - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
+-- File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
++- **Rapporti di prova (iterazione 4)**, dal foglio Excel "Export xls o cvs per ogni sede" (le colonne gialle):
++  - Un solo rapporto di prova per sede (tabella `gst_rapporti`, creato automaticamente col primo periodo).
++  - **Periodi** (cicli di monitoraggio, `gst_periodi`): il primo ha data di inizio e di fine; i successivi solo la fine, l'inizio è la fine del precedente.
++    Spostando la fine di un periodo si sposta l'inizio del successivo. Ogni periodo ha anche la "data invio dosimetri al laboratorio" (facoltativa) e un solo "rapporto di prova" PDF (ricaricarlo lo sostituisce).
++  - **Misurazioni** (`gst_misurazioni`): una riga per punto di monitoraggio *per periodo*, con tutte le colonne gialle (N° punto, N° CR-39 del periodo, locale, piano, pareti, pavimento, finestre, aerazione, altezza soffitto, concentrazione ± incertezza, intervento di risanamento, note).
++    Le sigle della legenda stanno in `Misurazione::PARETI / PAVIMENTO / AERAZIONE`. "Copia i punti dal periodo precedente" ricopia i dati fissi in un periodo vuoto.
++  - **Media annua** (non salvata, calcolata in `Domain/MediaAnnua`): media aritmetica delle concentrazioni dei periodi del punto; incertezza = somma in quadratura delle incertezze / numero periodi
++    (solo se tutte le misure hanno l'incertezza). **Formula da far confermare al laboratorio.**
++  - **Documenti** (`gst_documenti`, regole in `Domain/CategoriaDocumento`): Rapporto di prova (PDF, uno per periodo), Relazione (PDF, uno solo: sostituisce), Planimetrie (PDF, più), Fotografie (immagini jpg/png/gif/webp/heic, più),
++    Misurazioni attive (PDF, più), Altro (più, formati vari da una lista: pdf, immagini, Office, csv, txt, zip, dwg, dxf; mai html/svg/php/exe). Il formato si controlla su estensione **e** contenuto (primi byte).
++  - **File su disco**: cartella privata `uploads/gestionale-privato` (o il percorso in `GST_ARCHIVIO_PATH` di wp-config.php, meglio se fuori dalla cartella pubblica), nome casuale di 40 caratteri esadecimali senza estensione,
++    `.htaccess` "nega tutto" (su **Nginx** serve una regola equivalente). Si scarica solo da `admin-post.php?action=gst_scarica&d=<uuid>`: controlla login e diritto (staff: tutto; cliente: solo le proprie sedi); un documento non permesso risponde come uno inesistente.
++  - Staff: dall'elenco sedi, pulsante **Rapporto di prova** → periodi, documenti, quadro dei punti → **Punti di monitoraggio** per periodo. Cliente (sola lettura): `/area-clienti/sedi/<uuid>/` con periodi, risultati, media annua, dettaglio dei locali e documenti.
++  - Nessuna eliminazione di periodi, punti-sede o sedi: si eliminano solo i singoli punti di monitoraggio e i documenti. (Da decidere se serve eliminare l'ultimo periodo.)
++  - Il limite di dimensione dei file dipende da PHP/WordPress (`upload_max_filesize`, `post_max_size`); il plugin ne mostra il valore e fissa un tetto di 50 MB.
++  - Dopo l'aggiornamento il plugin rigenera da solo gli indirizzi (serve per `/area-clienti/sedi/<uuid>/`).
+ - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).
+ - Nuove password temporanee mostrate una sola volta nel pannello staff (transient da 120 s).
+ 
+diff --git a/gestionale/gestionale/PROGETTO.md b/gestionale/gestionale/PROGETTO.md
+index 8933567..cf872b6 100644
+--- a/gestionale/gestionale/PROGETTO.md
++++ b/gestionale/gestionale/PROGETTO.md
+@@ -11,7 +11,7 @@ Questo file serve a chi lavora al progetto (anche Claude nelle iterazioni future
+ | 1 | Clienti + account di livello basso, area clienti di base, anteprima staff "Vedi come cliente", test automatici | **fatta** |
+ | 2 | Referenti del cliente (massimo 4) | **fatta** |
+ | 3 | Sedi (un cliente → più sedi; nominativo sede, tecnico addetto) | **fatta** |
+-| 4 | Rapporti di prova: sezione Documenti (rapporto I periodo, rapporto II periodo, planimetrie) + più Misurazioni | da fare |
++| 4 | Rapporti di prova: periodi, punti di monitoraggio (colonne gialle del foglio Excel), documenti per periodo e generali | **fatta** |
+ | 5 | Avvisi di scadenza (20 giorni prima), soglia 300 Bq/m³ solo cliente, cambio password e invio credenziali via email | da fare |
+ 
+ ## Principio guida
+@@ -61,10 +61,25 @@ Esempio "Sedi" (stesso schema già usato per i Referenti): 1) oggetto `Domain/Se
+ - Sedi (iterazione 3): tabella `gst_sedi` (nominativo obbligatorio; indirizzo e tecnico addetto facoltativi), nessun limite per cliente.
+   Il **tecnico addetto è un testo libero** (non un utente WordPress): se servirà filtrare per tecnico o avvisarlo, andrà collegato a un utente staff.
+   Si gestiscono solo dallo staff (pagina *Sedi* dalla lista clienti, `AdminSedi`); il cliente le vede in sola lettura (menu *Sedi* e Panoramica).
+-  **Nessuna eliminazione di sedi** (da decidere con l'iterazione 4: i rapporti di prova collegati non devono restare orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
+-  La sede ha già un `uuid` pubblico, pronto per una futura pagina di dettaglio (es. `/area-clienti/sedi/<uuid>/`, da fare con i rapporti); oggi non è usato negli URL.
++  **Nessuna eliminazione di sedi** (ora che esistono i rapporti collegati, resta così per non lasciarli orfani). Ogni accesso passa da `SedeService::trova($clienteId, $id)`.
++  La sede ha un `uuid` pubblico, usato nell'indirizzo della sua pagina di dettaglio per il cliente (`/area-clienti/sedi/<uuid>/`, iterazione 4).
+ - Negli URL pubblici si usa `uuid`, non l’id numerico. Ogni accesso a un dato passa da un controllo "è del cliente corrente?" nel service.
+-- File dei documenti (iterazione 4): cartella privata fuori dalla libreria media, nome casuale su disco, download tramite endpoint autenticato.
++- **Rapporti di prova (iterazione 4)**, dal foglio Excel "Export xls o cvs per ogni sede" (le colonne gialle):
++  - Un solo rapporto di prova per sede (tabella `gst_rapporti`, creato automaticamente col primo periodo).
++  - **Periodi** (cicli di monitoraggio, `gst_periodi`): il primo ha data di inizio e di fine; i successivi solo la fine, l'inizio è la fine del precedente.
++    Spostando la fine di un periodo si sposta l'inizio del successivo. Ogni periodo ha anche la "data invio dosimetri al laboratorio" (facoltativa) e un solo "rapporto di prova" PDF (ricaricarlo lo sostituisce).
++  - **Misurazioni** (`gst_misurazioni`): una riga per punto di monitoraggio *per periodo*, con tutte le colonne gialle (N° punto, N° CR-39 del periodo, locale, piano, pareti, pavimento, finestre, aerazione, altezza soffitto, concentrazione ± incertezza, intervento di risanamento, note).
++    Le sigle della legenda stanno in `Misurazione::PARETI / PAVIMENTO / AERAZIONE`. "Copia i punti dal periodo precedente" ricopia i dati fissi in un periodo vuoto.
++  - **Media annua** (non salvata, calcolata in `Domain/MediaAnnua`): media aritmetica delle concentrazioni dei periodi del punto; incertezza = somma in quadratura delle incertezze / numero periodi
++    (solo se tutte le misure hanno l'incertezza). **Formula da far confermare al laboratorio.**
++  - **Documenti** (`gst_documenti`, regole in `Domain/CategoriaDocumento`): Rapporto di prova (PDF, uno per periodo), Relazione (PDF, uno solo: sostituisce), Planimetrie (PDF, più), Fotografie (immagini jpg/png/gif/webp/heic, più),
++    Misurazioni attive (PDF, più), Altro (più, formati vari da una lista: pdf, immagini, Office, csv, txt, zip, dwg, dxf; mai html/svg/php/exe). Il formato si controlla su estensione **e** contenuto (primi byte).
++  - **File su disco**: cartella privata `uploads/gestionale-privato` (o il percorso in `GST_ARCHIVIO_PATH` di wp-config.php, meglio se fuori dalla cartella pubblica), nome casuale di 40 caratteri esadecimali senza estensione,
++    `.htaccess` "nega tutto" (su **Nginx** serve una regola equivalente). Si scarica solo da `admin-post.php?action=gst_scarica&d=<uuid>`: controlla login e diritto (staff: tutto; cliente: solo le proprie sedi); un documento non permesso risponde come uno inesistente.
++  - Staff: dall'elenco sedi, pulsante **Rapporto di prova** → periodi, documenti, quadro dei punti → **Punti di monitoraggio** per periodo. Cliente (sola lettura): `/area-clienti/sedi/<uuid>/` con periodi, risultati, media annua, dettaglio dei locali e documenti.
++  - Nessuna eliminazione di periodi, punti-sede o sedi: si eliminano solo i singoli punti di monitoraggio e i documenti. (Da decidere se serve eliminare l'ultimo periodo.)
++  - Il limite di dimensione dei file dipende da PHP/WordPress (`upload_max_filesize`, `post_max_size`); il plugin ne mostra il valore e fissa un tetto di 50 MB.
++  - Dopo l'aggiornamento il plugin rigenera da solo gli indirizzi (serve per `/area-clienti/sedi/<uuid>/`).
+ - Le chiavi esterne non sono create da dbDelta: i vincoli si applicano nel codice (indici sì).
+ - Nuove password temporanee mostrate una sola volta nel pannello staff (transient da 120 s).
+ 
+diff --git a/gestionale/gestionale/gestionale.php b/gestionale/gestionale/gestionale.php
+index 96cab1e..0c0ddaa 100644
+--- a/gestionale/gestionale/gestionale.php
++++ b/gestionale/gestionale/gestionale.php
+@@ -2,7 +2,7 @@
+ /**
+  * Plugin Name: Gestionale
+  * Description: Gestionale clienti, sedi e rapporti di prova con area riservata nel frontend del sito.
+- * Version: 0.3.0
++ * Version: 0.4.0
+  * Requires PHP: 8.0
+  * Text Domain: gestionale
+  *  author: cubico.it@gmail.com
+@@ -10,7 +10,7 @@
+ 
+ defined('ABSPATH') || exit;
+ 
+-define('GST_VERSION', '0.3.0');
++define('GST_VERSION', '0.4.0');
+ define('GST_PATH', plugin_dir_path(__FILE__));
+ define('GST_URL', plugin_dir_url(__FILE__));
+ 
+diff --git a/gestionale/gestionale/src/Application/ArchivioFile.php b/gestionale/gestionale/src/Application/ArchivioFile.php
+new file mode 100644
+index 0000000..8ad911d
+--- /dev/null
++++ b/gestionale/gestionale/src/Application/ArchivioFile.php
+@@ -0,0 +1,17 @@
++<?php
++namespace Gestionale\Application;
++
++/**
++ * Contratto per conservare i file caricati. L'implementazione reale usa una cartella privata
++ * su disco; nei test è in memoria. Chi lo usa non conosce mai il percorso reale.
++ */
++interface ArchivioFile
++{
++    /** Prende il file caricato (percorso temporaneo) e lo conserva. @return string nome casuale con cui è conservato */
++    public function salva(string $percorsoTemporaneo): string;
++
++    public function elimina(string $nome): void;
++
++    /** Percorso reale del file, solo per servirlo in download. Null se non esiste. */
++    public function percorso(string $nome): ?string;
++}
+diff --git a/gestionale/gestionale/src/Application/DocumentoService.php b/gestionale/gestionale/src/Application/DocumentoService.php
+new file mode 100644
+index 0000000..99998f9
+--- /dev/null
++++ b/gestionale/gestionale/src/Application/DocumentoService.php
+@@ -0,0 +1,158 @@
++<?php
++namespace Gestionale\Application;
++
++use Gestionale\Domain\CategoriaDocumento;
++use Gestionale\Domain\Documento;
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\Repository\DocumentoRepository;
++use Gestionale\Domain\TipoFile;
++use Gestionale\Domain\Uuid;
++
++/**
++ * Documenti del rapporto di prova: caricamento con controllo del formato, sostituzione dei
++ * documenti "unici" (rapporto del periodo, relazione), eliminazione e permessi di download.
++ * Lo staff scarica tutto; un cliente solo i documenti delle proprie sedi.
++ */
++final class DocumentoService
++{
++    public const DIMENSIONE_MASSIMA = 50 * 1024 * 1024; // 50 MB (il limite del server può essere più basso)
++
++    public function __construct(
++        private DocumentoRepository $documenti,
++        private ArchivioFile $archivio,
++        private RapportoService $rapporti,
++        private UtenteCorrente $utente,
++        private ClienteCorrente $corrente
++    ) {
++    }
++
++    /**
++     * Tutti i documenti del rapporto, divisi per categoria. Le categorie "generali" ci sono sempre (anche vuote);
++     * i rapporti di prova dei periodi stanno sotto la chiave 'rapporto_periodo' e vanno cercati per periodoId.
++     * @return array<string, Documento[]>
++     */
++    public function perCategoria(int $clienteId, int $sedeId): array
++    {
++        $gruppi = array_fill_keys(CategoriaDocumento::GENERALI, []);
++        $gruppi[CategoriaDocumento::RAPPORTO_PERIODO] = [];
++        $r = $this->rapporti->rapporto($clienteId, $sedeId);
++        if ($r === null) {
++            return $gruppi;
++        }
++        foreach ($this->documenti->tuttiDelRapporto((int) $r->id) as $d) {
++            $gruppi[$d->categoria][] = $d;
++        }
++        return $gruppi;
++    }
++
++    /** I rapporti di prova dei periodi, indicizzati per id del periodo. @return array<int, Documento> */
++    public function rapportiDeiPeriodi(int $clienteId, int $sedeId): array
++    {
++        $per = [];
++        foreach ($this->perCategoria($clienteId, $sedeId)[CategoriaDocumento::RAPPORTO_PERIODO] as $d) {
++            $per[(int) $d->periodoId] = $d;
++        }
++        return $per;
++    }
++
++    /**
++     * @param string $tmp percorso del file caricato (temporaneo)
++     * @throws DatiNonValidi|NonTrovato
++     */
++    public function carica(int $clienteId, int $sedeId, string $categoria, ?int $periodoId, string $nomeOriginale, string $tmp, int $dimensione): Documento
++    {
++        $r = $this->rapporti->rapporto($clienteId, $sedeId);
++        if ($r === null) {
++            throw new DatiNonValidi(['file' => 'Prima di caricare documenti crea il primo periodo del rapporto di prova.']);
++        }
++        if (!CategoriaDocumento::esiste($categoria)) {
++            throw new DatiNonValidi(['file' => 'Categoria di documento non valida.']);
++        }
++        if ($categoria === CategoriaDocumento::RAPPORTO_PERIODO) {
++            if ($periodoId === null) {
++                throw new DatiNonValidi(['file' => 'Indica a quale periodo appartiene il rapporto di prova.']);
++            }
++            $this->rapporti->periodo($clienteId, $sedeId, $periodoId); // deve essere un periodo di questa sede
++        } else {
++            $periodoId = null;
++        }
++        if ($dimensione <= 0 || $dimensione > self::DIMENSIONE_MASSIMA) {
++            throw new DatiNonValidi(['file' => 'Il file è vuoto oppure troppo grande (massimo ' . (int) (self::DIMENSIONE_MASSIMA / 1048576) . ' MB).']);
++        }
++        $intestazione = (string) @file_get_contents($tmp, false, null, 0, 16);
++        $nome = trim(basename(str_replace('\\', '/', $nomeOriginale)));
++        $estensione = TipoFile::verifica($categoria, $nome, $intestazione);
++
++        $nomeFile = $this->archivio->salva($tmp);
++        $d = new Documento();
++        $d->uuid          = Uuid::v4();
++        $d->rapportoId    = (int) $r->id;
++        $d->periodoId     = $periodoId;
++        $d->categoria     = $categoria;
++        $d->nomeOriginale = mb_substr($nome, 0, 255);
++        $d->nomeFile      = $nomeFile;
++        $d->estensione    = $estensione;
++        $d->dimensione    = $dimensione;
++        $d->creatoIl      = gmdate('Y-m-d H:i:s');
++
++        $precedenti = CategoriaDocumento::eUnico($categoria) ? $this->precedenti($d) : [];
++        try {
++            $d = $this->documenti->salva($d);
++        } catch (\Throwable $e) {
++            $this->archivio->elimina($nomeFile); // niente file orfani se il salvataggio fallisce
++            throw $e;
++        }
++        foreach ($precedenti as $vecchio) { // categoria "unica": il nuovo documento sostituisce il precedente
++            $this->rimuovi($vecchio);
++        }
++        return $d;
++    }
++
++    /** @throws NonTrovato */
++    public function elimina(int $clienteId, int $sedeId, int $documentoId): void
++    {
++        $r = $this->rapporti->rapporto($clienteId, $sedeId) ?? throw new NonTrovato('Rapporto non trovato.');
++        $d = $this->documenti->trova($documentoId);
++        if ($d === null || $d->rapportoId !== $r->id) {
++            throw new NonTrovato("Documento $documentoId non trovato.");
++        }
++        $this->rimuovi($d);
++    }
++
++    /** @throws NonTrovato */
++    public function trovaPerUuid(string $uuid): Documento
++    {
++        return $this->documenti->trovaPerUuid($uuid) ?? throw new NonTrovato('Documento non trovato.');
++    }
++
++    public function puoScaricare(Documento $d): bool
++    {
++        if ($this->utente->eStaff()) {
++            return true;
++        }
++        $cliente = $this->corrente->cliente();
++        return $cliente !== null && $this->rapporti->clienteIdDelRapporto($d->rapportoId) === $cliente->id;
++    }
++
++    /** Percorso reale del file (solo per servirlo in download dopo puoScaricare). */
++    public function percorso(Documento $d): ?string
++    {
++        return $this->archivio->percorso($d->nomeFile);
++    }
++
++    /** @return Documento[] documenti da sostituire con $nuovo */
++    private function precedenti(Documento $nuovo): array
++    {
++        return array_values(array_filter(
++            $this->documenti->tuttiDelRapporto($nuovo->rapportoId),
++            fn(Documento $x) => $x->categoria === $nuovo->categoria && $x->periodoId === $nuovo->periodoId
++        ));
++    }
++
++    private function rimuovi(Documento $d): void
++    {
++        $this->documenti->elimina((int) $d->id);
++        $this->archivio->elimina($d->nomeFile);
++    }
++}
+diff --git a/gestionale/gestionale/src/Application/MisurazioneService.php b/gestionale/gestionale/src/Application/MisurazioneService.php
+new file mode 100644
+index 0000000..e46de63
+--- /dev/null
++++ b/gestionale/gestionale/src/Application/MisurazioneService.php
+@@ -0,0 +1,208 @@
++<?php
++namespace Gestionale\Application;
++
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\MediaAnnua;
++use Gestionale\Domain\Misurazione;
++use Gestionale\Domain\Repository\MisurazioneRepository;
++
++/**
++ * Misurazioni: i punti di monitoraggio di ciascun periodo (le colonne gialle del foglio Excel).
++ * Ogni misurazione si legge e si modifica solo passando da cliente → sede → periodo.
++ */
++final class MisurazioneService
++{
++    public function __construct(
++        private MisurazioneRepository $misurazioni,
++        private RapportoService $rapporti
++    ) {
++    }
++
++    /** @return Misurazione[] */
++    public function elenco(int $clienteId, int $sedeId, int $periodoId): array
++    {
++        $p = $this->rapporti->periodo($clienteId, $sedeId, $periodoId);
++        return $this->misurazioni->tutteDelPeriodo((int) $p->id);
++    }
++
++    public function trova(int $clienteId, int $sedeId, int $periodoId, int $id): Misurazione
++    {
++        $p = $this->rapporti->periodo($clienteId, $sedeId, $periodoId);
++        $m = $this->misurazioni->trova($id);
++        if ($m === null || $m->periodoId !== $p->id) {
++            throw new NonTrovato("Misurazione $id non trovata.");
++        }
++        return $m;
++    }
++
++    /** @throws DatiNonValidi */
++    public function aggiungi(int $clienteId, int $sedeId, int $periodoId, array $dati): Misurazione
++    {
++        $p = $this->rapporti->periodo($clienteId, $sedeId, $periodoId);
++        $m = new Misurazione();
++        $m->periodoId = (int) $p->id;
++        $m->creatoIl  = gmdate('Y-m-d H:i:s');
++        return $this->misurazioni->salva($this->compila($m, $dati, null));
++    }
++
++    /** @throws DatiNonValidi|NonTrovato */
++    public function modifica(int $clienteId, int $sedeId, int $periodoId, int $id, array $dati): Misurazione
++    {
++        $m = $this->trova($clienteId, $sedeId, $periodoId, $id);
++        return $this->misurazioni->salva($this->compila($m, $dati, $m->id));
++    }
++
++    /** @throws NonTrovato */
++    public function elimina(int $clienteId, int $sedeId, int $periodoId, int $id): void
++    {
++        $this->misurazioni->elimina((int) $this->trova($clienteId, $sedeId, $periodoId, $id)->id);
++    }
++
++    /**
++     * Ricopia in un periodo vuoto i punti del periodo precedente (numero punto, locale, piano, pareti,
++     * pavimento, finestre, aerazione, altezza): restano da compilare solo CR-39, concentrazione e il resto.
++     * @return int quanti punti copiati
++     * @throws DatiNonValidi
++     */
++    public function copiaPuntiDalPrecedente(int $clienteId, int $sedeId, int $periodoId): int
++    {
++        $p = $this->rapporti->periodo($clienteId, $sedeId, $periodoId);
++        $precedente = null;
++        foreach ($this->rapporti->periodi($clienteId, $sedeId) as $x) {
++            if ($x->numero === $p->numero - 1) { $precedente = $x; }
++        }
++        if ($precedente === null) {
++            throw new DatiNonValidi(['copia' => 'Questo è il primo periodo: non c’è un periodo precedente da cui copiare.']);
++        }
++        if ($this->misurazioni->tutteDelPeriodo((int) $p->id) !== []) {
++            throw new DatiNonValidi(['copia' => 'Questo periodo ha già dei punti: si può copiare solo in un periodo vuoto.']);
++        }
++        $n = 0;
++        foreach ($this->misurazioni->tutteDelPeriodo((int) $precedente->id) as $vecchia) {
++            $m = new Misurazione();
++            $m->periodoId       = (int) $p->id;
++            $m->numeroPunto     = $vecchia->numeroPunto;
++            $m->locale          = $vecchia->locale;
++            $m->piano           = $vecchia->piano;
++            $m->pareti          = $vecchia->pareti;
++            $m->pavimento       = $vecchia->pavimento;
++            $m->finestre        = $vecchia->finestre;
++            $m->aerazione       = $vecchia->aerazione;
++            $m->altezzaSoffitto = $vecchia->altezzaSoffitto;
++            $m->creatoIl        = gmdate('Y-m-d H:i:s');
++            $this->misurazioni->salva($m);
++            $n++;
++        }
++        return $n;
++    }
++
++    /**
++     * Quadro per punto di monitoraggio, con la media annua calcolata sui periodi.
++     * @return array<int, array{punto:int, locale:string, misure: array<int,Misurazione>, media: ?array}> indicizzato per numero punto
++     */
++    public function riepilogo(int $clienteId, int $sedeId): array
++    {
++        $righe = [];
++        foreach ($this->rapporti->periodi($clienteId, $sedeId) as $p) {
++            foreach ($this->misurazioni->tutteDelPeriodo((int) $p->id) as $m) {
++                $righe[$m->numeroPunto] ??= ['punto' => $m->numeroPunto, 'locale' => '', 'misure' => [], 'media' => null];
++                $righe[$m->numeroPunto]['misure'][$p->numero] = $m;
++                if ($m->locale !== '') {
++                    $righe[$m->numeroPunto]['locale'] = $m->locale; // vale il più recente
++                }
++            }
++        }
++        ksort($righe);
++        foreach ($righe as $n => $r) {
++            $righe[$n]['media'] = MediaAnnua::calcola($r['misure']);
++        }
++        return $righe;
++    }
++
++    /** Riempie la misurazione dai dati del modulo. @throws DatiNonValidi */
++    private function compila(Misurazione $m, array $d, ?int $idCorrente): Misurazione
++    {
++        $e = [];
++
++        $numero = trim((string) ($d['numero_punto'] ?? ''));
++        if ($numero === '' || !ctype_digit($numero) || (int) $numero < 1 || (int) $numero > 9999) {
++            $e['numero_punto'] = 'Il numero del punto di monitoraggio è obbligatorio (da 1 a 9999).';
++        } else {
++            $esistente = $this->misurazioni->trovaPerPunto($m->periodoId, (int) $numero);
++            if ($esistente !== null && $esistente->id !== $idCorrente) {
++                $e['numero_punto'] = 'In questo periodo esiste già il punto ' . (int) $numero . '.';
++            }
++        }
++
++        $cr39      = $this->testo($d, 'cr39', 50, 'Il numero CR-39', $e);
++        $locale    = $this->testo($d, 'locale', 190, 'Il nome del locale', $e);
++        $piano     = $this->testo($d, 'piano', 50, 'Il piano', $e);
++        $note      = $this->testo($d, 'note', 2000, 'Le note', $e);
++        $pareti    = $this->scelte($d['pareti'] ?? [], Misurazione::PARETI, 'pareti', $e);
++        $pavimento = $this->scelte($d['pavimento'] ?? [], Misurazione::PAVIMENTO, 'pavimento', $e);
++        $finestre  = $this->unica($d['finestre'] ?? '', Misurazione::SI_NO, 'finestre', $e);
++        $aerazione = $this->unica($d['aerazione'] ?? '', Misurazione::AERAZIONE, 'aerazione', $e);
++        $intervento = $this->unica($d['intervento_risanamento'] ?? '', Misurazione::SI_NO, 'intervento_risanamento', $e);
++        $altezza   = $this->decimale($d['altezza_soffitto'] ?? '', 50, 'altezza_soffitto', 'L’altezza del soffitto', $e);
++        $conc      = $this->decimale($d['concentrazione'] ?? '', 1000000, 'concentrazione', 'La concentrazione', $e);
++        $inc       = $this->decimale($d['incertezza'] ?? '', 1000000, 'incertezza', 'L’incertezza', $e);
++        if ($inc !== null && $conc === null && !isset($e['concentrazione'])) {
++            $e['incertezza'] = 'Hai indicato l’incertezza ma non la concentrazione.';
++        }
++
++        if ($e) {
++            throw new DatiNonValidi($e);
++        }
++        $m->numeroPunto = (int) $numero;
++        $m->cr39 = $cr39; $m->locale = $locale; $m->piano = $piano; $m->note = $note;
++        $m->pareti = $pareti; $m->pavimento = $pavimento;
++        $m->finestre = $finestre; $m->aerazione = $aerazione; $m->interventoRisanamento = $intervento;
++        $m->altezzaSoffitto = $altezza; $m->concentrazione = $conc; $m->incertezza = $inc;
++        return $m;
++    }
++
++    private function testo(array $d, string $campo, int $max, string $nome, array &$e): string
++    {
++        $v = trim((string) ($d[$campo] ?? ''));
++        if (mb_strlen($v) > $max) {
++            $e[$campo] = "$nome è troppo lungo (massimo $max caratteri).";
++        }
++        return $v;
++    }
++
++    /** Scelta multipla: le sigle devono essere tra quelle della legenda; restano nell'ordine della legenda. @return string[] */
++    private function scelte($valori, array $ammessi, string $campo, array &$e): array
++    {
++        $scelte = array_values(array_unique(array_map('strval', (array) $valori)));
++        if (array_diff($scelte, array_keys($ammessi))) {
++            $e[$campo] = 'Valore non previsto.';
++            return [];
++        }
++        return array_values(array_filter(array_keys($ammessi), fn($k) => in_array((string) $k, $scelte, true)));
++    }
++
++    private function unica($valore, array $ammessi, string $campo, array &$e): string
++    {
++        $v = trim((string) $valore);
++        if ($v !== '' && !isset($ammessi[$v])) {
++            $e[$campo] = 'Valore non previsto.';
++            return '';
++        }
++        return $v;
++    }
++
++    /** Numero con virgola o punto decimale, da 0 a $max; vuoto = non indicato (null). */
++    private function decimale($valore, float $max, string $campo, string $nome, array &$e): ?float
++    {
++        $v = str_replace(',', '.', trim((string) $valore));
++        if ($v === '') {
++            return null;
++        }
++        if (!is_numeric($v) || (float) $v < 0 || (float) $v > $max) {
++            $e[$campo] = "$nome deve essere un numero da 0 a " . $max . '.';
++            return null;
++        }
++        return round((float) $v, 2);
++    }
++}
+diff --git a/gestionale/gestionale/src/Application/RapportoService.php b/gestionale/gestionale/src/Application/RapportoService.php
+new file mode 100644
+index 0000000..f6bfac0
+--- /dev/null
++++ b/gestionale/gestionale/src/Application/RapportoService.php
+@@ -0,0 +1,176 @@
++<?php
++namespace Gestionale\Application;
++
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\Periodo;
++use Gestionale\Domain\RapportoProva;
++use Gestionale\Domain\Repository\PeriodoRepository;
++use Gestionale\Domain\Repository\RapportoRepository;
++use Gestionale\Domain\Uuid;
++
++/**
++ * Rapporto di prova di una sede e suoi periodi (cicli di monitoraggio).
++ * Regole dei periodi:
++ *  - il primo ha data di inizio e di fine;
++ *  - i successivi hanno solo la data di fine: l'inizio è la fine del periodo precedente;
++ *  - ogni periodo finisce dopo il suo inizio, e se si sposta una fine si sposta di conseguenza l'inizio del periodo dopo.
++ * Ogni accesso passa da cliente → sede → rapporto → periodo: un elemento di un altro cliente non si trova.
++ */
++final class RapportoService
++{
++    public function __construct(
++        private RapportoRepository $rapporti,
++        private PeriodoRepository $periodi,
++        private SedeService $sedi
++    ) {
++    }
++
++    /** Il rapporto della sede, o null se non è ancora stato creato (si crea col primo periodo). */
++    public function rapporto(int $clienteId, int $sedeId): ?RapportoProva
++    {
++        $this->sedi->trova($clienteId, $sedeId); // lancia NonTrovato se la sede non è del cliente
++        return $this->rapporti->trovaPerSede($sedeId);
++    }
++
++    /** @return Periodo[] */
++    public function periodi(int $clienteId, int $sedeId): array
++    {
++        $r = $this->rapporto($clienteId, $sedeId);
++        return $r === null ? [] : $this->periodi->tuttiDelRapporto((int) $r->id);
++    }
++
++    public function periodo(int $clienteId, int $sedeId, int $periodoId): Periodo
++    {
++        $r = $this->rapporto($clienteId, $sedeId) ?? throw new NonTrovato('Questa sede non ha ancora un rapporto di prova.');
++        $p = $this->periodi->trova($periodoId);
++        if ($p === null || $p->rapportoId !== $r->id) {
++            throw new NonTrovato("Periodo $periodoId non trovato.");
++        }
++        return $p;
++    }
++
++    /** A quale cliente appartiene il rapporto (serve a controllare l'accesso ai documenti). */
++    public function clienteIdDelRapporto(int $rapportoId): ?int
++    {
++        $r = $this->rapporti->trova($rapportoId);
++        return $r === null ? null : $this->sedi->clienteIdDi($r->sedeId);
++    }
++
++    /**
++     * @param array{data_inizio?:string, data_fine?:string, data_invio_lab?:string} $dati  data_inizio conta solo per il primo periodo
++     * @throws DatiNonValidi
++     */
++    public function aggiungiPeriodo(int $clienteId, int $sedeId, array $dati): Periodo
++    {
++        $r = $this->rapporto($clienteId, $sedeId);
++        $esistenti = $r === null ? [] : $this->periodi->tuttiDelRapporto((int) $r->id);
++
++        $errori = [];
++        if ($esistenti === []) {
++            $inizio = $this->data((string) ($dati['data_inizio'] ?? ''));
++            if ($inizio === null) {
++                $errori['data_inizio'] = 'La data di inizio è obbligatoria (formato valido).';
++            }
++        } else {
++            $inizio = end($esistenti)->dataFine; // l'inizio è la fine del periodo precedente
++        }
++        $fine = $this->data((string) ($dati['data_fine'] ?? ''));
++        if ($fine === null) {
++            $errori['data_fine'] = 'La data di fine è obbligatoria (formato valido).';
++        } elseif ($inizio !== null && $fine <= $inizio) {
++            $errori['data_fine'] = 'La data di fine deve essere successiva all’inizio del periodo (' . $this->it($inizio) . ').';
++        }
++        $invio = $this->dataFacoltativa($dati['data_invio_lab'] ?? '', 'data_invio_lab', $errori);
++        if ($errori) {
++            throw new DatiNonValidi($errori);
++        }
++
++        if ($r === null) {
++            $r = new RapportoProva();
++            $r->uuid     = Uuid::v4();
++            $r->sedeId   = $sedeId;
++            $r->creatoIl = gmdate('Y-m-d H:i:s');
++            $r = $this->rapporti->salva($r);
++        }
++        $p = new Periodo();
++        $p->rapportoId   = (int) $r->id;
++        $p->numero       = count($esistenti) + 1;
++        $p->dataInizio   = $inizio;
++        $p->dataFine     = $fine;
++        $p->dataInvioLab = $invio;
++        $p->creatoIl     = gmdate('Y-m-d H:i:s');
++        return $this->periodi->salva($p);
++    }
++
++    /**
++     * @param array{data_inizio?:string, data_fine?:string, data_invio_lab?:string} $dati
++     * @throws DatiNonValidi|NonTrovato
++     */
++    public function modificaPeriodo(int $clienteId, int $sedeId, int $periodoId, array $dati): Periodo
++    {
++        $p = $this->periodo($clienteId, $sedeId, $periodoId);
++        $tutti = $this->periodi->tuttiDelRapporto($p->rapportoId);
++        $successivo = null;
++        foreach ($tutti as $x) {
++            if ($x->numero === $p->numero + 1) { $successivo = $x; }
++        }
++
++        $errori = [];
++        $inizio = $p->dataInizio;
++        if ($p->numero === 1) { // solo il primo periodo ha un inizio proprio
++            $inizio = $this->data((string) ($dati['data_inizio'] ?? ''));
++            if ($inizio === null) {
++                $errori['data_inizio'] = 'La data di inizio è obbligatoria (formato valido).';
++            }
++        }
++        $fine = $this->data((string) ($dati['data_fine'] ?? ''));
++        if ($fine === null) {
++            $errori['data_fine'] = 'La data di fine è obbligatoria (formato valido).';
++        } elseif ($inizio !== null && $fine <= $inizio) {
++            $errori['data_fine'] = 'La data di fine deve essere successiva all’inizio del periodo (' . $this->it($inizio) . ').';
++        } elseif ($successivo !== null && $fine >= $successivo->dataFine) {
++            $errori['data_fine'] = 'La fine deve precedere quella del periodo successivo (' . $this->it($successivo->dataFine) . ').';
++        }
++        $invio = $this->dataFacoltativa($dati['data_invio_lab'] ?? '', 'data_invio_lab', $errori);
++        if ($errori) {
++            throw new DatiNonValidi($errori);
++        }
++
++        $p->dataInizio   = $inizio;
++        $p->dataFine     = $fine;
++        $p->dataInvioLab = $invio;
++        $p = $this->periodi->salva($p);
++        if ($successivo !== null && $successivo->dataInizio !== $fine) {
++            $successivo->dataInizio = $fine; // l'inizio del periodo dopo segue sempre la fine di questo
++            $this->periodi->salva($successivo);
++        }
++        return $p;
++    }
++
++    /** Data valida in formato AAAA-MM-GG (quello dei campi data del browser), altrimenti null. */
++    private function data(string $v): ?string
++    {
++        $v = trim($v);
++        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $v);
++        return ($d !== false && $d->format('Y-m-d') === $v) ? $v : null;
++    }
++
++    private function dataFacoltativa($valore, string $campo, array &$errori): ?string
++    {
++        $v = trim((string) $valore);
++        if ($v === '') {
++            return null;
++        }
++        $d = $this->data($v);
++        if ($d === null) {
++            $errori[$campo] = 'La data non è valida.';
++        }
++        return $d;
++    }
++
++    private function it(string $data): string
++    {
++        return \DateTimeImmutable::createFromFormat('!Y-m-d', $data)->format('d/m/Y');
++    }
++}
+diff --git a/gestionale/gestionale/src/Application/SedeService.php b/gestionale/gestionale/src/Application/SedeService.php
+index 68e8992..046098b 100644
+--- a/gestionale/gestionale/src/Application/SedeService.php
++++ b/gestionale/gestionale/src/Application/SedeService.php
+@@ -37,6 +37,23 @@ final class SedeService
+         return $s;
+     }
+ 
++    /** Trova una sede dal suo uuid pubblico, solo se appartiene al cliente indicato. */
++    public function trovaPerUuid(int $clienteId, string $uuid): Sede
++    {
++        $this->controllaCliente($clienteId);
++        $s = $this->sedi->trovaPerUuid($uuid);
++        if ($s === null || $s->clienteId !== $clienteId) {
++            throw new NonTrovato('Sede non trovata.');
++        }
++        return $s;
++    }
++
++    /** A quale cliente appartiene la sede (null se la sede non esiste). */
++    public function clienteIdDi(int $sedeId): ?int
++    {
++        return $this->sedi->trova($sedeId)?->clienteId;
++    }
++
+     /**
+      * @param array{nominativo?:string, indirizzo?:string, tecnico?:string} $dati
+      * @throws DatiNonValidi
+diff --git a/gestionale/gestionale/src/Domain/CategoriaDocumento.php b/gestionale/gestionale/src/Domain/CategoriaDocumento.php
+new file mode 100644
+index 0000000..a1d886c
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/CategoriaDocumento.php
+@@ -0,0 +1,51 @@
++<?php
++namespace Gestionale\Domain;
++
++/** Le categorie di documento di un rapporto di prova, con le regole del foglio Excel. */
++final class CategoriaDocumento
++{
++    public const RAPPORTO_PERIODO   = 'rapporto_periodo';
++    public const RELAZIONE          = 'relazione';
++    public const PLANIMETRIA        = 'planimetria';
++    public const FOTOGRAFIA         = 'fotografia';
++    public const MISURAZIONE_ATTIVA = 'misurazione_attiva';
++    public const ALTRO              = 'altro';
++
++    /** Categorie legate al rapporto nel suo insieme (non a un periodo), nell'ordine di visualizzazione. */
++    public const GENERALI = [self::RELAZIONE, self::PLANIMETRIA, self::FOTOGRAFIA, self::MISURAZIONE_ATTIVA, self::ALTRO];
++
++    private const PDF = ['pdf'];
++    private const IMMAGINI = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic'];
++    private const VARI = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'csv', 'txt', 'zip', 'dwg', 'dxf'];
++
++    private const REGOLE = [
++        self::RAPPORTO_PERIODO   => ['etichetta' => 'Rapporto di prova',  'unico' => true,  'formati' => self::PDF],
++        self::RELAZIONE          => ['etichetta' => 'Relazione',          'unico' => true,  'formati' => self::PDF],
++        self::PLANIMETRIA        => ['etichetta' => 'Planimetrie',        'unico' => false, 'formati' => self::PDF],
++        self::FOTOGRAFIA         => ['etichetta' => 'Fotografie',         'unico' => false, 'formati' => self::IMMAGINI],
++        self::MISURAZIONE_ATTIVA => ['etichetta' => 'Misurazioni attive', 'unico' => false, 'formati' => self::PDF],
++        self::ALTRO              => ['etichetta' => 'Altri documenti',    'unico' => false, 'formati' => self::VARI],
++    ];
++
++    public static function esiste(string $categoria): bool
++    {
++        return isset(self::REGOLE[$categoria]);
++    }
++
++    public static function etichetta(string $categoria): string
++    {
++        return self::REGOLE[$categoria]['etichetta'] ?? $categoria;
++    }
++
++    /** Un solo documento ammesso: caricarne un altro sostituisce il precedente. */
++    public static function eUnico(string $categoria): bool
++    {
++        return self::REGOLE[$categoria]['unico'] ?? false;
++    }
++
++    /** @return string[] estensioni ammesse (minuscole, senza punto) */
++    public static function formati(string $categoria): array
++    {
++        return self::REGOLE[$categoria]['formati'] ?? [];
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Documento.php b/gestionale/gestionale/src/Domain/Documento.php
+new file mode 100644
+index 0000000..3ea507a
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Documento.php
+@@ -0,0 +1,52 @@
++<?php
++namespace Gestionale\Domain;
++
++/**
++ * Un file caricato per un rapporto di prova. Su disco ha un nome casuale (nomeFile);
++ * il nome originale serve solo da etichetta e per il download.
++ * Solo i "rapporti di prova" dei periodi hanno periodoId; gli altri sono del rapporto nel suo insieme.
++ */
++final class Documento
++{
++    public ?int $id = null;
++    public string $uuid = '';
++    public int $rapportoId = 0;
++    public ?int $periodoId = null;
++    public string $categoria = '';
++    public string $nomeOriginale = '';
++    public string $nomeFile = '';
++    public string $estensione = '';
++    public int $dimensione = 0;
++    public string $creatoIl = '';
++
++    public static function daRiga(array $r): self
++    {
++        $x = new self();
++        $x->id            = (int) $r['id'];
++        $x->uuid          = (string) $r['uuid'];
++        $x->rapportoId    = (int) $r['rapporto_id'];
++        $x->periodoId     = ($r['periodo_id'] ?? null) !== null ? (int) $r['periodo_id'] : null;
++        $x->categoria     = (string) $r['categoria'];
++        $x->nomeOriginale = (string) $r['nome_originale'];
++        $x->nomeFile      = (string) $r['nome_file'];
++        $x->estensione    = (string) $r['estensione'];
++        $x->dimensione    = (int) $r['dimensione'];
++        $x->creatoIl      = (string) $r['creato_il'];
++        return $x;
++    }
++
++    public function inRiga(): array
++    {
++        return [
++            'uuid'           => $this->uuid,
++            'rapporto_id'    => $this->rapportoId,
++            'periodo_id'     => $this->periodoId,
++            'categoria'      => $this->categoria,
++            'nome_originale' => $this->nomeOriginale,
++            'nome_file'      => $this->nomeFile,
++            'estensione'     => $this->estensione,
++            'dimensione'     => $this->dimensione,
++            'creato_il'      => $this->creatoIl,
++        ];
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/MediaAnnua.php b/gestionale/gestionale/src/Domain/MediaAnnua.php
+new file mode 100644
+index 0000000..acb1ac8
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/MediaAnnua.php
+@@ -0,0 +1,33 @@
++<?php
++namespace Gestionale\Domain;
++
++/**
++ * Media annua di un punto di monitoraggio: media aritmetica delle concentrazioni dei periodi
++ * in cui il punto è stato misurato. L'incertezza della media è la somma in quadratura delle
++ * incertezze divisa per il numero di periodi (misure indipendenti); se manca l'incertezza
++ * di anche una sola misura, l'incertezza della media non si calcola.
++ * NOTA: formula da far confermare al laboratorio (vedi PROGETTO.md).
++ */
++final class MediaAnnua
++{
++    /**
++     * @param Misurazione[] $misurazioni stesso punto, periodi diversi
++     * @return array{media: float, incertezza: ?float, periodi: int}|null null se nessuna concentrazione
++     */
++    public static function calcola(array $misurazioni): ?array
++    {
++        $valide = array_values(array_filter($misurazioni, fn(Misurazione $m) => $m->concentrazione !== null));
++        $n = count($valide);
++        if ($n === 0) {
++            return null;
++        }
++        $media = array_sum(array_map(fn(Misurazione $m) => $m->concentrazione, $valide)) / $n;
++
++        $incertezza = null;
++        if (count(array_filter($valide, fn(Misurazione $m) => $m->incertezza !== null)) === $n) {
++            $quadrati = array_sum(array_map(fn(Misurazione $m) => $m->incertezza ** 2, $valide));
++            $incertezza = round(sqrt($quadrati) / $n, 2);
++        }
++        return ['media' => round($media, 2), 'incertezza' => $incertezza, 'periodi' => $n];
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Misurazione.php b/gestionale/gestionale/src/Domain/Misurazione.php
+new file mode 100644
+index 0000000..67c1fd9
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Misurazione.php
+@@ -0,0 +1,91 @@
++<?php
++namespace Gestionale\Domain;
++
++/**
++ * Una riga del foglio Excel "per ogni sede": un punto di monitoraggio in un periodo.
++ * Le sigle (T, L, CA, ...) sono quelle della legenda del foglio.
++ */
++final class Misurazione
++{
++    /** Sigla => significato (legenda * del foglio) */
++    public const PARETI = ['T' => 'A contatto con il terreno', 'L' => 'A contatto con altri locali', 'CA' => 'Cavedio areato', 'A' => 'Altro'];
++    /** Legenda ** */
++    public const PAVIMENTO = ['T' => 'A contatto con il terreno', 'L' => 'A contatto con altri locali', 'G' => 'Galleggiante', 'CA' => 'Cavedio areato', 'A' => 'Altro'];
++    /** Legenda *** (una sola scelta) */
++    public const AERAZIONE = ['RI+RA' => 'Riscaldamento + Raffreddamento', 'RI' => 'Riscaldamento', 'RA' => 'Raffreddamento', 'N' => 'Nessuno'];
++    /** Per finestre e intervento di risanamento: 'si', 'no' oppure '' (non indicato) */
++    public const SI_NO = ['si' => 'Sì', 'no' => 'No'];
++
++    public ?int $id = null;
++    public int $periodoId = 0;
++    public int $numeroPunto = 1;
++    public string $cr39 = '';
++    public string $locale = '';
++    public string $piano = '';
++    /** @var string[] sigle scelte */
++    public array $pareti = [];
++    /** @var string[] sigle scelte */
++    public array $pavimento = [];
++    public string $finestre = '';
++    public string $aerazione = '';
++    public ?float $altezzaSoffitto = null;
++    public ?float $concentrazione = null;
++    public ?float $incertezza = null;
++    public string $interventoRisanamento = '';
++    public string $note = '';
++    public string $creatoIl = '';
++
++    public static function daRiga(array $r): self
++    {
++        $x = new self();
++        $x->id          = (int) $r['id'];
++        $x->periodoId   = (int) $r['periodo_id'];
++        $x->numeroPunto = (int) $r['numero_punto'];
++        $x->cr39        = (string) $r['cr39'];
++        $x->locale      = (string) $r['locale'];
++        $x->piano       = (string) $r['piano'];
++        $x->pareti      = self::elenco((string) $r['pareti']);
++        $x->pavimento   = self::elenco((string) $r['pavimento']);
++        $x->finestre    = (string) $r['finestre'];
++        $x->aerazione   = (string) $r['aerazione'];
++        $x->altezzaSoffitto = self::numero($r['altezza_soffitto'] ?? null);
++        $x->concentrazione  = self::numero($r['concentrazione'] ?? null);
++        $x->incertezza      = self::numero($r['incertezza'] ?? null);
++        $x->interventoRisanamento = (string) $r['intervento_risanamento'];
++        $x->note        = (string) ($r['note'] ?? '');
++        $x->creatoIl    = (string) $r['creato_il'];
++        return $x;
++    }
++
++    public function inRiga(): array
++    {
++        return [
++            'periodo_id'             => $this->periodoId,
++            'numero_punto'           => $this->numeroPunto,
++            'cr39'                   => $this->cr39,
++            'locale'                 => $this->locale,
++            'piano'                  => $this->piano,
++            'pareti'                 => implode(',', $this->pareti),
++            'pavimento'              => implode(',', $this->pavimento),
++            'finestre'               => $this->finestre,
++            'aerazione'              => $this->aerazione,
++            'altezza_soffitto'       => $this->altezzaSoffitto,
++            'concentrazione'         => $this->concentrazione,
++            'incertezza'             => $this->incertezza,
++            'intervento_risanamento' => $this->interventoRisanamento,
++            'note'                   => $this->note,
++            'creato_il'              => $this->creatoIl,
++        ];
++    }
++
++    /** @return string[] */
++    private static function elenco(string $s): array
++    {
++        return $s === '' ? [] : explode(',', $s);
++    }
++
++    private static function numero($v): ?float
++    {
++        return ($v === null || $v === '') ? null : (float) $v;
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Periodo.php b/gestionale/gestionale/src/Domain/Periodo.php
+new file mode 100644
+index 0000000..3437cfa
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Periodo.php
+@@ -0,0 +1,42 @@
++<?php
++namespace Gestionale\Domain;
++
++/**
++ * Un periodo (ciclo di monitoraggio) del rapporto di prova. Date nel formato AAAA-MM-GG.
++ * Il primo periodo ha inizio e fine; i successivi iniziano dove finisce il precedente.
++ */
++final class Periodo
++{
++    public ?int $id = null;
++    public int $rapportoId = 0;
++    public int $numero = 1;
++    public string $dataInizio = '';
++    public string $dataFine = '';
++    public ?string $dataInvioLab = null;
++    public string $creatoIl = '';
++
++    public static function daRiga(array $r): self
++    {
++        $x = new self();
++        $x->id           = (int) $r['id'];
++        $x->rapportoId   = (int) $r['rapporto_id'];
++        $x->numero       = (int) $r['numero'];
++        $x->dataInizio   = (string) $r['data_inizio'];
++        $x->dataFine     = (string) $r['data_fine'];
++        $x->dataInvioLab = ($r['data_invio_lab'] ?? null) !== null && $r['data_invio_lab'] !== '' ? (string) $r['data_invio_lab'] : null;
++        $x->creatoIl     = (string) $r['creato_il'];
++        return $x;
++    }
++
++    public function inRiga(): array
++    {
++        return [
++            'rapporto_id'    => $this->rapportoId,
++            'numero'         => $this->numero,
++            'data_inizio'    => $this->dataInizio,
++            'data_fine'      => $this->dataFine,
++            'data_invio_lab' => $this->dataInvioLab,
++            'creato_il'      => $this->creatoIl,
++        ];
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/RapportoProva.php b/gestionale/gestionale/src/Domain/RapportoProva.php
+new file mode 100644
+index 0000000..76bef85
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/RapportoProva.php
+@@ -0,0 +1,26 @@
++<?php
++namespace Gestionale\Domain;
++
++/** Il rapporto di prova di una sede (uno solo per sede): contiene periodi, misurazioni e documenti. */
++final class RapportoProva
++{
++    public ?int $id = null;
++    public string $uuid = '';
++    public int $sedeId = 0;
++    public string $creatoIl = '';
++
++    public static function daRiga(array $r): self
++    {
++        $x = new self();
++        $x->id       = (int) $r['id'];
++        $x->uuid     = (string) $r['uuid'];
++        $x->sedeId   = (int) $r['sede_id'];
++        $x->creatoIl = (string) $r['creato_il'];
++        return $x;
++    }
++
++    public function inRiga(): array
++    {
++        return ['uuid' => $this->uuid, 'sede_id' => $this->sedeId, 'creato_il' => $this->creatoIl];
++    }
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/DocumentoRepository.php b/gestionale/gestionale/src/Domain/Repository/DocumentoRepository.php
+new file mode 100644
+index 0000000..e10a513
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Repository/DocumentoRepository.php
+@@ -0,0 +1,18 @@
++<?php
++namespace Gestionale\Domain\Repository;
++
++use Gestionale\Domain\Documento;
++
++interface DocumentoRepository
++{
++    public function trova(int $id): ?Documento;
++
++    public function trovaPerUuid(string $uuid): ?Documento;
++
++    /** @return Documento[] dal più vecchio al più recente */
++    public function tuttiDelRapporto(int $rapportoId): array;
++
++    public function salva(Documento $documento): Documento;
++
++    public function elimina(int $id): void;
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/MisurazioneRepository.php b/gestionale/gestionale/src/Domain/Repository/MisurazioneRepository.php
+new file mode 100644
+index 0000000..b462284
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Repository/MisurazioneRepository.php
+@@ -0,0 +1,18 @@
++<?php
++namespace Gestionale\Domain\Repository;
++
++use Gestionale\Domain\Misurazione;
++
++interface MisurazioneRepository
++{
++    public function trova(int $id): ?Misurazione;
++
++    public function trovaPerPunto(int $periodoId, int $numeroPunto): ?Misurazione;
++
++    /** @return Misurazione[] in ordine di numero punto */
++    public function tutteDelPeriodo(int $periodoId): array;
++
++    public function salva(Misurazione $misurazione): Misurazione;
++
++    public function elimina(int $id): void;
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/PeriodoRepository.php b/gestionale/gestionale/src/Domain/Repository/PeriodoRepository.php
+new file mode 100644
+index 0000000..95db552
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Repository/PeriodoRepository.php
+@@ -0,0 +1,14 @@
++<?php
++namespace Gestionale\Domain\Repository;
++
++use Gestionale\Domain\Periodo;
++
++interface PeriodoRepository
++{
++    public function trova(int $id): ?Periodo;
++
++    /** @return Periodo[] in ordine di numero */
++    public function tuttiDelRapporto(int $rapportoId): array;
++
++    public function salva(Periodo $periodo): Periodo;
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/RapportoRepository.php b/gestionale/gestionale/src/Domain/Repository/RapportoRepository.php
+new file mode 100644
+index 0000000..208afda
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/Repository/RapportoRepository.php
+@@ -0,0 +1,13 @@
++<?php
++namespace Gestionale\Domain\Repository;
++
++use Gestionale\Domain\RapportoProva;
++
++interface RapportoRepository
++{
++    public function trova(int $id): ?RapportoProva;
++
++    public function trovaPerSede(int $sedeId): ?RapportoProva;
++
++    public function salva(RapportoProva $rapporto): RapportoProva;
++}
+diff --git a/gestionale/gestionale/src/Domain/Repository/SedeRepository.php b/gestionale/gestionale/src/Domain/Repository/SedeRepository.php
+index 277b762..a310245 100644
+--- a/gestionale/gestionale/src/Domain/Repository/SedeRepository.php
++++ b/gestionale/gestionale/src/Domain/Repository/SedeRepository.php
+@@ -8,6 +8,8 @@ interface SedeRepository
+ {
+     public function trova(int $id): ?Sede;
+ 
++    public function trovaPerUuid(string $uuid): ?Sede;
++
+     /** @return Sede[] in ordine alfabetico di nominativo */
+     public function tutteDelCliente(int $clienteId): array;
+ 
+diff --git a/gestionale/gestionale/src/Domain/TipoFile.php b/gestionale/gestionale/src/Domain/TipoFile.php
+new file mode 100644
+index 0000000..b6ac339
+--- /dev/null
++++ b/gestionale/gestionale/src/Domain/TipoFile.php
+@@ -0,0 +1,83 @@
++<?php
++namespace Gestionale\Domain;
++
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++
++/**
++ * Controlla che un file caricato sia di un formato ammesso per la categoria:
++ * estensione nella lista consentita E contenuto coerente (i primi byte), così un file
++ * rinominato non passa. Non si fida mai del tipo dichiarato dal browser.
++ */
++final class TipoFile
++{
++    private const MIME = [
++        'pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
++        'gif' => 'image/gif', 'webp' => 'image/webp', 'heic' => 'image/heic',
++        'doc' => 'application/msword', 'xls' => 'application/vnd.ms-excel', 'ppt' => 'application/vnd.ms-powerpoint',
++        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
++        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
++        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
++        'odt' => 'application/vnd.oasis.opendocument.text', 'ods' => 'application/vnd.oasis.opendocument.spreadsheet',
++        'csv' => 'text/csv', 'txt' => 'text/plain', 'zip' => 'application/zip',
++        'dwg' => 'application/octet-stream', 'dxf' => 'application/octet-stream',
++    ];
++
++    /** Estensioni che il browser può mostrare direttamente; le altre vanno scaricate. */
++    private const IN_LINEA = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'];
++
++    /**
++     * @param string $intestazione i primi byte del file (bastano 16)
++     * @return string estensione normalizzata (minuscola, senza punto)
++     * @throws DatiNonValidi
++     */
++    public static function verifica(string $categoria, string $nomeOriginale, string $intestazione): string
++    {
++        $ext = strtolower(pathinfo($nomeOriginale, PATHINFO_EXTENSION));
++        $ammessi = CategoriaDocumento::formati($categoria);
++        if ($ext === '' || !in_array($ext, $ammessi, true)) {
++            throw new DatiNonValidi(['file' => 'Formato non ammesso per ' . strtolower(CategoriaDocumento::etichetta($categoria))
++                . ': sono accettati solo ' . implode(', ', array_map('strtoupper', $ammessi)) . '.']);
++        }
++        if (!self::contenutoCoerente($ext, $intestazione)) {
++            throw new DatiNonValidi(['file' => 'Il contenuto del file non corrisponde al formato ' . strtoupper($ext) . '.']);
++        }
++        return $ext;
++    }
++
++    public static function mime(string $estensione): string
++    {
++        return self::MIME[strtolower($estensione)] ?? 'application/octet-stream';
++    }
++
++    public static function inLinea(string $estensione): bool
++    {
++        return in_array(strtolower($estensione), self::IN_LINEA, true);
++    }
++
++    private static function contenutoCoerente(string $ext, string $b): bool
++    {
++        switch ($ext) {
++            case 'pdf':
++                return str_starts_with($b, '%PDF-');
++            case 'jpg':
++            case 'jpeg':
++                return str_starts_with($b, "\xFF\xD8\xFF");
++            case 'png':
++                return str_starts_with($b, "\x89PNG");
++            case 'gif':
++                return str_starts_with($b, 'GIF8');
++            case 'webp':
++                return str_starts_with($b, 'RIFF') && substr($b, 8, 4) === 'WEBP';
++            case 'heic':
++                return substr($b, 4, 4) === 'ftyp';
++            case 'docx': case 'xlsx': case 'pptx': case 'odt': case 'ods': case 'zip':
++                return str_starts_with($b, "PK\x03\x04");
++            case 'doc': case 'xls': case 'ppt':
++                return str_starts_with($b, "\xD0\xCF\x11\xE0");
++            case 'csv': case 'txt':
++                return !str_contains($b, "\0"); // testo: niente byte nulli
++            default:
++                return true; // dwg, dxf: solo controllo sull'estensione
++        }
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/File/ArchivioFileDisco.php b/gestionale/gestionale/src/Infrastructure/File/ArchivioFileDisco.php
+new file mode 100644
+index 0000000..d04cb1f
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/File/ArchivioFileDisco.php
+@@ -0,0 +1,70 @@
++<?php
++namespace Gestionale\Infrastructure\File;
++
++use Gestionale\Application\ArchivioFile;
++
++/**
++ * Conserva i file in una cartella privata, fuori dalla libreria media di WordPress.
++ *  - nome casuale su disco (40 caratteri esadecimali, senza estensione): non indovinabile;
++ *  - la cartella ha un .htaccess "nega tutto" e un index.php vuoto (su Nginx serve una regola equivalente:
++ *    meglio ancora spostarla fuori dalla cartella pubblica con la costante GST_ARCHIVIO_PATH in wp-config.php);
++ *  - i file escono solo dal download autenticato (vedi Wp/DownloadDocumenti).
++ */
++final class ArchivioFileDisco implements ArchivioFile
++{
++    private ?string $cartella = null;
++
++    /** @param callable():string $cartella restituisce il percorso della cartella (calcolato solo al primo uso) */
++    public function __construct(private $cartellaFn)
++    {
++    }
++
++    public function salva(string $percorsoTemporaneo): string
++    {
++        $nome = bin2hex(random_bytes(20));
++        $dest = $this->cartella() . '/' . $nome;
++        $spostato = is_uploaded_file($percorsoTemporaneo)
++            ? move_uploaded_file($percorsoTemporaneo, $dest)
++            : @rename($percorsoTemporaneo, $dest);
++        if (!$spostato && !@copy($percorsoTemporaneo, $dest)) {
++            throw new \RuntimeException('Impossibile salvare il file nella cartella privata.');
++        }
++        @chmod($dest, 0640);
++        return $nome;
++    }
++
++    public function elimina(string $nome): void
++    {
++        $p = $this->percorso($nome);
++        if ($p !== null) {
++            @unlink($p);
++        }
++    }
++
++    public function percorso(string $nome): ?string
++    {
++        if (!preg_match('/^[0-9a-f]{40}$/', $nome)) { // niente "../" né altri percorsi
++            return null;
++        }
++        $p = $this->cartella() . '/' . $nome;
++        return is_file($p) ? $p : null;
++    }
++
++    private function cartella(): string
++    {
++        if ($this->cartella === null) {
++            $c = rtrim((string) ($this->cartellaFn)(), '/\\');
++            if (!is_dir($c) && !@mkdir($c, 0750, true) && !is_dir($c)) {
++                throw new \RuntimeException('Impossibile creare la cartella privata dei documenti.');
++            }
++            if (!is_file($c . '/.htaccess')) {
++                @file_put_contents($c . '/.htaccess', "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");
++            }
++            if (!is_file($c . '/index.php')) {
++                @file_put_contents($c . '/index.php', "<?php // Silence is golden.\n");
++            }
++            $this->cartella = $c;
++        }
++        return $this->cartella;
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php b/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
+index e6a96c3..9629fc4 100644
+--- a/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
++++ b/gestionale/gestionale/src/Infrastructure/Migrations/Installer.php
+@@ -56,13 +56,75 @@ final class Installer
+   KEY cliente_id (cliente_id)
+ ) $cc;");
+ 
++        dbDelta("CREATE TABLE {$p}gst_rapporti (
++  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  uuid CHAR(36) NOT NULL,
++  sede_id BIGINT UNSIGNED NOT NULL,
++  creato_il DATETIME NOT NULL,
++  PRIMARY KEY  (id),
++  UNIQUE KEY uuid (uuid),
++  UNIQUE KEY sede_id (sede_id)
++) $cc;");
++
++        dbDelta("CREATE TABLE {$p}gst_periodi (
++  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  rapporto_id BIGINT UNSIGNED NOT NULL,
++  numero SMALLINT UNSIGNED NOT NULL,
++  data_inizio DATE NOT NULL,
++  data_fine DATE NOT NULL,
++  data_invio_lab DATE DEFAULT NULL,
++  creato_il DATETIME NOT NULL,
++  PRIMARY KEY  (id),
++  UNIQUE KEY rapporto_numero (rapporto_id,numero)
++) $cc;");
++
++        dbDelta("CREATE TABLE {$p}gst_misurazioni (
++  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  periodo_id BIGINT UNSIGNED NOT NULL,
++  numero_punto SMALLINT UNSIGNED NOT NULL,
++  cr39 VARCHAR(50) NOT NULL DEFAULT '',
++  locale VARCHAR(190) NOT NULL DEFAULT '',
++  piano VARCHAR(50) NOT NULL DEFAULT '',
++  pareti VARCHAR(20) NOT NULL DEFAULT '',
++  pavimento VARCHAR(20) NOT NULL DEFAULT '',
++  finestre VARCHAR(2) NOT NULL DEFAULT '',
++  aerazione VARCHAR(5) NOT NULL DEFAULT '',
++  altezza_soffitto DECIMAL(5,2) DEFAULT NULL,
++  concentrazione DECIMAL(10,2) DEFAULT NULL,
++  incertezza DECIMAL(10,2) DEFAULT NULL,
++  intervento_risanamento VARCHAR(2) NOT NULL DEFAULT '',
++  note TEXT,
++  creato_il DATETIME NOT NULL,
++  PRIMARY KEY  (id),
++  UNIQUE KEY periodo_punto (periodo_id,numero_punto)
++) $cc;");
++
++        dbDelta("CREATE TABLE {$p}gst_documenti (
++  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  uuid CHAR(36) NOT NULL,
++  rapporto_id BIGINT UNSIGNED NOT NULL,
++  periodo_id BIGINT UNSIGNED DEFAULT NULL,
++  categoria VARCHAR(30) NOT NULL,
++  nome_originale VARCHAR(255) NOT NULL,
++  nome_file CHAR(40) NOT NULL,
++  estensione VARCHAR(10) NOT NULL,
++  dimensione BIGINT UNSIGNED NOT NULL DEFAULT 0,
++  creato_il DATETIME NOT NULL,
++  PRIMARY KEY  (id),
++  UNIQUE KEY uuid (uuid),
++  KEY rapporto_categoria (rapporto_id,categoria)
++) $cc;");
++
+         update_option('gst_db_version', GST_VERSION);
+     }
+ 
+-    public static function aggiornaSeServe(): void
++    /** @return bool true se ha aggiornato le tabelle (il chiamante può così rigenerare le regole degli indirizzi) */
++    public static function aggiornaSeServe(): bool
+     {
+         if (get_option('gst_db_version') !== GST_VERSION) {
+             self::esegui();
++            return true;
+         }
++        return false;
+     }
+ }
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbDocumentoRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbDocumentoRepository.php
+new file mode 100644
+index 0000000..1c461ef
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbDocumentoRepository.php
+@@ -0,0 +1,59 @@
++<?php
++namespace Gestionale\Infrastructure\Wpdb;
++
++use Gestionale\Domain\Documento;
++use Gestionale\Domain\Repository\DocumentoRepository;
++
++/** Documenti nella tabella {prefisso}gst_documenti (solo i metadati: i file sono nell'ArchivioFile). */
++final class WpdbDocumentoRepository implements DocumentoRepository
++{
++    private string $tabella;
++
++    public function __construct(private \wpdb $db)
++    {
++        $this->tabella = $db->prefix . 'gst_documenti';
++    }
++
++    public function trova(int $id): ?Documento
++    {
++        return $this->uno($this->db->prepare("SELECT * FROM {$this->tabella} WHERE id = %d", $id));
++    }
++
++    public function trovaPerUuid(string $uuid): ?Documento
++    {
++        return $this->uno($this->db->prepare("SELECT * FROM {$this->tabella} WHERE uuid = %s", $uuid));
++    }
++
++    public function tuttiDelRapporto(int $rapportoId): array
++    {
++        $righe = $this->db->get_results(
++            $this->db->prepare("SELECT * FROM {$this->tabella} WHERE rapporto_id = %d ORDER BY id ASC", $rapportoId),
++            ARRAY_A
++        ) ?: [];
++        return array_map([Documento::class, 'daRiga'], $righe);
++    }
++
++    public function salva(Documento $d): Documento
++    {
++        if ($d->id === null) {
++            if ($this->db->insert($this->tabella, $d->inRiga()) === false) {
++                throw new \RuntimeException('Salvataggio documento non riuscito: ' . $this->db->last_error);
++            }
++            $d->id = (int) $this->db->insert_id;
++        } elseif ($this->db->update($this->tabella, $d->inRiga(), ['id' => $d->id]) === false) {
++            throw new \RuntimeException('Aggiornamento documento non riuscito: ' . $this->db->last_error);
++        }
++        return $d;
++    }
++
++    public function elimina(int $id): void
++    {
++        $this->db->delete($this->tabella, ['id' => $id]);
++    }
++
++    private function uno(string $sql): ?Documento
++    {
++        $riga = $this->db->get_row($sql, ARRAY_A);
++        return $riga ? Documento::daRiga($riga) : null;
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbMisurazioneRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbMisurazioneRepository.php
+new file mode 100644
+index 0000000..2b5f618
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbMisurazioneRepository.php
+@@ -0,0 +1,61 @@
++<?php
++namespace Gestionale\Infrastructure\Wpdb;
++
++use Gestionale\Domain\Misurazione;
++use Gestionale\Domain\Repository\MisurazioneRepository;
++
++/** Misurazioni nella tabella {prefisso}gst_misurazioni. L'SQL vive solo qui. */
++final class WpdbMisurazioneRepository implements MisurazioneRepository
++{
++    private string $tabella;
++
++    public function __construct(private \wpdb $db)
++    {
++        $this->tabella = $db->prefix . 'gst_misurazioni';
++    }
++
++    public function trova(int $id): ?Misurazione
++    {
++        return $this->una($this->db->prepare("SELECT * FROM {$this->tabella} WHERE id = %d", $id));
++    }
++
++    public function trovaPerPunto(int $periodoId, int $numeroPunto): ?Misurazione
++    {
++        return $this->una($this->db->prepare(
++            "SELECT * FROM {$this->tabella} WHERE periodo_id = %d AND numero_punto = %d", $periodoId, $numeroPunto
++        ));
++    }
++
++    public function tutteDelPeriodo(int $periodoId): array
++    {
++        $righe = $this->db->get_results(
++            $this->db->prepare("SELECT * FROM {$this->tabella} WHERE periodo_id = %d ORDER BY numero_punto ASC", $periodoId),
++            ARRAY_A
++        ) ?: [];
++        return array_map([Misurazione::class, 'daRiga'], $righe);
++    }
++
++    public function salva(Misurazione $m): Misurazione
++    {
++        if ($m->id === null) {
++            if ($this->db->insert($this->tabella, $m->inRiga()) === false) {
++                throw new \RuntimeException('Salvataggio misurazione non riuscito: ' . $this->db->last_error);
++            }
++            $m->id = (int) $this->db->insert_id;
++        } elseif ($this->db->update($this->tabella, $m->inRiga(), ['id' => $m->id]) === false) {
++            throw new \RuntimeException('Aggiornamento misurazione non riuscito: ' . $this->db->last_error);
++        }
++        return $m;
++    }
++
++    public function elimina(int $id): void
++    {
++        $this->db->delete($this->tabella, ['id' => $id]);
++    }
++
++    private function una(string $sql): ?Misurazione
++    {
++        $riga = $this->db->get_row($sql, ARRAY_A);
++        return $riga ? Misurazione::daRiga($riga) : null;
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbPeriodoRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbPeriodoRepository.php
+new file mode 100644
+index 0000000..63c1bd2
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbPeriodoRepository.php
+@@ -0,0 +1,44 @@
++<?php
++namespace Gestionale\Infrastructure\Wpdb;
++
++use Gestionale\Domain\Periodo;
++use Gestionale\Domain\Repository\PeriodoRepository;
++
++/** Periodi nella tabella {prefisso}gst_periodi. L'SQL vive solo qui. */
++final class WpdbPeriodoRepository implements PeriodoRepository
++{
++    private string $tabella;
++
++    public function __construct(private \wpdb $db)
++    {
++        $this->tabella = $db->prefix . 'gst_periodi';
++    }
++
++    public function trova(int $id): ?Periodo
++    {
++        $riga = $this->db->get_row($this->db->prepare("SELECT * FROM {$this->tabella} WHERE id = %d", $id), ARRAY_A);
++        return $riga ? Periodo::daRiga($riga) : null;
++    }
++
++    public function tuttiDelRapporto(int $rapportoId): array
++    {
++        $righe = $this->db->get_results(
++            $this->db->prepare("SELECT * FROM {$this->tabella} WHERE rapporto_id = %d ORDER BY numero ASC", $rapportoId),
++            ARRAY_A
++        ) ?: [];
++        return array_map([Periodo::class, 'daRiga'], $righe);
++    }
++
++    public function salva(Periodo $periodo): Periodo
++    {
++        if ($periodo->id === null) {
++            if ($this->db->insert($this->tabella, $periodo->inRiga()) === false) {
++                throw new \RuntimeException('Salvataggio periodo non riuscito: ' . $this->db->last_error);
++            }
++            $periodo->id = (int) $this->db->insert_id;
++        } elseif ($this->db->update($this->tabella, $periodo->inRiga(), ['id' => $periodo->id]) === false) {
++            throw new \RuntimeException('Aggiornamento periodo non riuscito: ' . $this->db->last_error);
++        }
++        return $periodo;
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbRapportoRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbRapportoRepository.php
+new file mode 100644
+index 0000000..dbc7817
+--- /dev/null
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbRapportoRepository.php
+@@ -0,0 +1,45 @@
++<?php
++namespace Gestionale\Infrastructure\Wpdb;
++
++use Gestionale\Domain\RapportoProva;
++use Gestionale\Domain\Repository\RapportoRepository;
++
++/** Rapporti di prova nella tabella {prefisso}gst_rapporti. L'SQL vive solo qui. */
++final class WpdbRapportoRepository implements RapportoRepository
++{
++    private string $tabella;
++
++    public function __construct(private \wpdb $db)
++    {
++        $this->tabella = $db->prefix . 'gst_rapporti';
++    }
++
++    public function trova(int $id): ?RapportoProva
++    {
++        return $this->uno($this->db->prepare("SELECT * FROM {$this->tabella} WHERE id = %d", $id));
++    }
++
++    public function trovaPerSede(int $sedeId): ?RapportoProva
++    {
++        return $this->uno($this->db->prepare("SELECT * FROM {$this->tabella} WHERE sede_id = %d", $sedeId));
++    }
++
++    public function salva(RapportoProva $rapporto): RapportoProva
++    {
++        if ($rapporto->id === null) {
++            if ($this->db->insert($this->tabella, $rapporto->inRiga()) === false) {
++                throw new \RuntimeException('Salvataggio rapporto non riuscito: ' . $this->db->last_error);
++            }
++            $rapporto->id = (int) $this->db->insert_id;
++        } elseif ($this->db->update($this->tabella, $rapporto->inRiga(), ['id' => $rapporto->id]) === false) {
++            throw new \RuntimeException('Aggiornamento rapporto non riuscito: ' . $this->db->last_error);
++        }
++        return $rapporto;
++    }
++
++    private function uno(string $sql): ?RapportoProva
++    {
++        $riga = $this->db->get_row($sql, ARRAY_A);
++        return $riga ? RapportoProva::daRiga($riga) : null;
++    }
++}
+diff --git a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php
+index 52be86a..65442aa 100644
+--- a/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php
++++ b/gestionale/gestionale/src/Infrastructure/Wpdb/WpdbSedeRepository.php
+@@ -20,6 +20,12 @@ final class WpdbSedeRepository implements SedeRepository
+         return $riga ? Sede::daRiga($riga) : null;
+     }
+ 
++    public function trovaPerUuid(string $uuid): ?Sede
++    {
++        $riga = $this->db->get_row($this->db->prepare("SELECT * FROM {$this->tabella} WHERE uuid = %s", $uuid), ARRAY_A);
++        return $riga ? Sede::daRiga($riga) : null;
++    }
++
+     public function tutteDelCliente(int $clienteId): array
+     {
+         $righe = $this->db->get_results(
+diff --git a/gestionale/gestionale/src/Presentazione/View.php b/gestionale/gestionale/src/Presentazione/View.php
+index ef8a243..a116081 100644
+--- a/gestionale/gestionale/src/Presentazione/View.php
++++ b/gestionale/gestionale/src/Presentazione/View.php
+@@ -26,6 +26,28 @@ final class View
+         return $esegui->call($this);
+     }
+ 
++    /** Numero all'italiana, senza zeri inutili (245,5 / 300). "–" se non indicato. Il risultato va poi passato da e(). */
++    public function numero(?float $valore): string
++    {
++        if ($valore === null) {
++            return '–';
++        }
++        $s = rtrim(rtrim(number_format($valore, 2, ',', ''), '0'), ',');
++        return $s === '' ? '0' : $s;
++    }
++
++    /** Data AAAA-MM-GG → GG/MM/AAAA ("–" se vuota). */
++    public function data(?string $data): string
++    {
++        $d = $data ? \DateTimeImmutable::createFromFormat('!Y-m-d', $data) : false;
++        return $d ? $d->format('d/m/Y') : '–';
++    }
++
++    public function dimensione(int $byte): string
++    {
++        return $byte >= 1048576 ? number_format($byte / 1048576, 1, ',', '') . ' MB' : max(1, (int) round($byte / 1024)) . ' KB';
++    }
++
+     public function e(?string $valore): string
+     {
+         return htmlspecialchars((string) $valore, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+diff --git a/gestionale/gestionale/src/Wp/AdminClienti.php b/gestionale/gestionale/src/Wp/AdminClienti.php
+index c509569..a507a4b 100644
+--- a/gestionale/gestionale/src/Wp/AdminClienti.php
++++ b/gestionale/gestionale/src/Wp/AdminClienti.php
+@@ -20,6 +20,8 @@ final class AdminClienti
+         private ClienteService $clienti,
+         private AdminReferenti $referenti,
+         private AdminSedi $sedi,
++        private AdminRapporti $rapporti,
++        private AdminMisurazioni $misurazioni,
+         private UtenteCorrente $utente,
+         private View $view
+     ) {
+@@ -50,6 +52,18 @@ final class AdminClienti
+             $this->form(null, $flash);
+             return;
+         }
++        if ($azione === 'misurazioni') {
++            if ($this->misurazioni->pagina((int) ($_GET['id'] ?? 0), (int) ($_GET['sede'] ?? 0), (int) ($_GET['periodo'] ?? 0))) {
++                return;
++            }
++            $flash = ['tipo' => 'errore', 'testo' => 'Periodo non trovato.'];
++        }
++        if ($azione === 'rapporto') {
++            if ($this->rapporti->pagina((int) ($_GET['id'] ?? 0), (int) ($_GET['sede'] ?? 0))) {
++                return;
++            }
++            $flash = ['tipo' => 'errore', 'testo' => 'Sede non trovata.'];
++        }
+         if ($azione === 'sedi') {
+             if ($this->sedi->pagina((int) ($_GET['id'] ?? 0))) {
+                 return;
+diff --git a/gestionale/gestionale/src/Wp/AdminMisurazioni.php b/gestionale/gestionale/src/Wp/AdminMisurazioni.php
+new file mode 100644
+index 0000000..628cbb9
+--- /dev/null
++++ b/gestionale/gestionale/src/Wp/AdminMisurazioni.php
+@@ -0,0 +1,188 @@
++<?php
++namespace Gestionale\Wp;
++
++use Gestionale\Application\ClienteService;
++use Gestionale\Application\MisurazioneService;
++use Gestionale\Application\RapportoService;
++use Gestionale\Application\SedeService;
++use Gestionale\Application\UtenteCorrente;
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\Misurazione;
++use Gestionale\Presentazione\View;
++
++/**
++ * Punti di monitoraggio (misurazioni) di un periodo, gestiti dallo staff in wp-admin.
++ * Pagina aperta da AdminClienti (azione "misurazioni"); le azioni passano da admin-post.php
++ * con permesso + nonce.
++ */
++final class AdminMisurazioni
++{
++    private const PAGINA = 'gestionale';
++
++    public function __construct(
++        private MisurazioneService $misurazioni,
++        private RapportoService $rapporti,
++        private SedeService $sedi,
++        private ClienteService $clienti,
++        private UtenteCorrente $utente,
++        private View $view
++    ) {
++    }
++
++    public function registra(): void
++    {
++        add_action('admin_post_gst_salva_misurazione', [$this, 'salva']);
++        add_action('admin_post_gst_elimina_misurazione', [$this, 'elimina']);
++        add_action('admin_post_gst_copia_punti', [$this, 'copia']);
++    }
++
++    public static function url(int $clienteId, int $sedeId, int $periodoId, array $extra = []): string
++    {
++        return add_query_arg(
++            array_merge(['page' => self::PAGINA, 'azione' => 'misurazioni', 'id' => $clienteId, 'sede' => $sedeId, 'periodo' => $periodoId], $extra),
++            admin_url('admin.php')
++        );
++    }
++
++    /** Disegna la pagina dei punti di un periodo. Restituisce false se qualcosa non esiste. */
++    public function pagina(int $clienteId, int $sedeId, int $periodoId): bool
++    {
++        try {
++            $cliente = $this->clienti->trova($clienteId);
++            $sede    = $this->sedi->trova($clienteId, $sedeId);
++            $periodo = $this->rapporti->periodo($clienteId, $sedeId, $periodoId);
++            $elenco  = $this->misurazioni->elenco($clienteId, $sedeId, $periodoId);
++        } catch (NonTrovato $e) {
++            return false;
++        }
++
++        $modifica = null;
++        $idModifica = (int) ($_GET['misura'] ?? 0);
++        if ($idModifica > 0) {
++            try {
++                $modifica = $this->misurazioni->trova($clienteId, $sedeId, $periodoId, $idModifica);
++            } catch (NonTrovato $e) {
++                $modifica = null;
++            }
++        }
++        $righe = [];
++        foreach ($elenco as $m) {
++            $righe[] = ['m' => $m, 'urlModifica' => self::url($clienteId, $sedeId, $periodoId, ['misura' => $m->id])];
++        }
++        $esito = $this->prendi('form') ?? ['errori' => [], 'vecchi' => []];
++
++        echo $this->view->render('admin/misurazioni', [
++            'cliente'        => $cliente,
++            'sede'           => $sede,
++            'periodo'        => $periodo,
++            'righe'          => $righe,
++            'modifica'       => $modifica,
++            'errori'         => $esito['errori'],
++            'vecchi'         => $esito['vecchi'],
++            'flash'          => $this->prendi('flash'),
++            'puoCopiare'     => $periodo->numero > 1 && $elenco === [],
++            'urlAdminPost'   => admin_url('admin-post.php'),
++            'urlRapporto'    => AdminRapporti::url($clienteId, $sedeId),
++            'urlPagina'      => self::url($clienteId, $sedeId, $periodoId),
++            'campiSicurezza' => wp_nonce_field('gst_salva_misurazione', '_wpnonce', true, false),
++            'nonceElimina'   => wp_create_nonce('gst_elimina_misurazione'),
++            'nonceCopia'     => wp_create_nonce('gst_copia_punti'),
++        ]);
++        return true;
++    }
++
++    public function salva(): void
++    {
++        $this->controlla('gst_salva_misurazione');
++        [$cliente, $sede, $periodo] = $this->ids();
++        $id = (int) ($_POST['id'] ?? 0);
++        $dati = [];
++        foreach (['numero_punto', 'cr39', 'locale', 'piano', 'finestre', 'aerazione', 'altezza_soffitto',
++                  'concentrazione', 'incertezza', 'intervento_risanamento'] as $campo) {
++            $dati[$campo] = sanitize_text_field((string) wp_unslash($_POST[$campo] ?? ''));
++        }
++        $dati['note'] = sanitize_textarea_field((string) wp_unslash($_POST['note'] ?? ''));
++        foreach (['pareti', 'pavimento'] as $campo) {
++            $dati[$campo] = array_map('sanitize_text_field', array_map('strval', (array) wp_unslash($_POST[$campo] ?? [])));
++        }
++
++        try {
++            if ($id > 0) {
++                $this->misurazioni->modifica($cliente, $sede, $periodo, $id, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Punto aggiornato.']);
++            } else {
++                $this->misurazioni->aggiungi($cliente, $sede, $periodo, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Punto aggiunto.']);
++            }
++            wp_safe_redirect(self::url($cliente, $sede, $periodo));
++        } catch (DatiNonValidi $e) {
++            $this->ricorda('form', ['errori' => $e->errori, 'vecchi' => $dati]);
++            wp_safe_redirect(self::url($cliente, $sede, $periodo, $id > 0 ? ['misura' => $id] : []));
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Elemento non trovato.']);
++            wp_safe_redirect(AdminRapporti::url($cliente, $sede));
++        }
++        exit;
++    }
++
++    public function elimina(): void
++    {
++        $this->controlla('gst_elimina_misurazione');
++        [$cliente, $sede, $periodo] = $this->ids();
++        try {
++            $this->misurazioni->elimina($cliente, $sede, $periodo, (int) ($_POST['id'] ?? 0));
++            $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Punto eliminato.']);
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Punto non trovato.']);
++        }
++        wp_safe_redirect(self::url($cliente, $sede, $periodo));
++        exit;
++    }
++
++    public function copia(): void
++    {
++        $this->controlla('gst_copia_punti');
++        [$cliente, $sede, $periodo] = $this->ids();
++        try {
++            $n = $this->misurazioni->copiaPuntiDalPrecedente($cliente, $sede, $periodo);
++            $this->ricorda('flash', ['tipo' => 'ok', 'testo' => "Copiati $n punti dal periodo precedente: ora compila CR-39 e concentrazioni."]);
++        } catch (DatiNonValidi $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => implode(' ', $e->errori)]);
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Periodo non trovato.']);
++        }
++        wp_safe_redirect(self::url($cliente, $sede, $periodo));
++        exit;
++    }
++
++    /** @return array{int,int,int} cliente, sede, periodo dai campi nascosti del modulo */
++    private function ids(): array
++    {
++        return [(int) ($_POST['cliente_id'] ?? 0), (int) ($_POST['sede_id'] ?? 0), (int) ($_POST['periodo_id'] ?? 0)];
++    }
++
++    private function controlla(string $azione): void
++    {
++        if (!current_user_can(Auth::CAP_STAFF)) {
++            wp_die('Permesso negato.', 403);
++        }
++        check_admin_referer($azione);
++    }
++
++    private function ricorda(string $chiave, array $valore): void
++    {
++        set_transient("gst_mis_{$chiave}_" . $this->utente->id(), $valore, 60);
++    }
++
++    private function prendi(string $chiave): ?array
++    {
++        $k = "gst_mis_{$chiave}_" . $this->utente->id();
++        $valore = get_transient($k);
++        if ($valore === false) {
++            return null;
++        }
++        delete_transient($k);
++        return $valore;
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/AdminRapporti.php b/gestionale/gestionale/src/Wp/AdminRapporti.php
+new file mode 100644
+index 0000000..1392ae3
+--- /dev/null
++++ b/gestionale/gestionale/src/Wp/AdminRapporti.php
+@@ -0,0 +1,262 @@
++<?php
++namespace Gestionale\Wp;
++
++use Gestionale\Application\ClienteService;
++use Gestionale\Application\DocumentoService;
++use Gestionale\Application\MisurazioneService;
++use Gestionale\Application\RapportoService;
++use Gestionale\Application\SedeService;
++use Gestionale\Application\UtenteCorrente;
++use Gestionale\Domain\CategoriaDocumento;
++use Gestionale\Domain\Eccezioni\DatiNonValidi;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Presentazione\View;
++
++/**
++ * Rapporto di prova di una sede, gestito dallo staff in wp-admin: periodi, rapporti di prova per periodo
++ * (PDF), documenti generali (relazione, planimetrie, fotografie, misurazioni attive, altro) e quadro dei punti.
++ * Pagina aperta da AdminClienti (azione "rapporto"); le azioni passano da admin-post.php con permesso + nonce.
++ */
++final class AdminRapporti
++{
++    private const PAGINA = 'gestionale';
++
++    public function __construct(
++        private RapportoService $rapporti,
++        private DocumentoService $documenti,
++        private MisurazioneService $misurazioni,
++        private SedeService $sedi,
++        private ClienteService $clienti,
++        private UtenteCorrente $utente,
++        private View $view
++    ) {
++    }
++
++    public function registra(): void
++    {
++        add_action('admin_post_gst_salva_periodo', [$this, 'salvaPeriodo']);
++        add_action('admin_post_gst_carica_documenti', [$this, 'caricaDocumenti']);
++        add_action('admin_post_gst_elimina_documento', [$this, 'eliminaDocumento']);
++    }
++
++    public static function url(int $clienteId, int $sedeId, array $extra = []): string
++    {
++        return add_query_arg(
++            array_merge(['page' => self::PAGINA, 'azione' => 'rapporto', 'id' => $clienteId, 'sede' => $sedeId], $extra),
++            admin_url('admin.php')
++        );
++    }
++
++    /** Disegna la pagina del rapporto di una sede. Restituisce false se cliente o sede non esistono. */
++    public function pagina(int $clienteId, int $sedeId): bool
++    {
++        try {
++            $cliente = $this->clienti->trova($clienteId);
++            $sede    = $this->sedi->trova($clienteId, $sedeId);
++            $periodi = $this->rapporti->periodi($clienteId, $sedeId);
++        } catch (NonTrovato $e) {
++            return false;
++        }
++
++        $modifica = null;
++        $idModifica = (int) ($_GET['periodo_mod'] ?? 0);
++        if ($idModifica > 0) {
++            try {
++                $modifica = $this->rapporti->periodo($clienteId, $sedeId, $idModifica);
++            } catch (NonTrovato $e) {
++                $modifica = null;
++            }
++        }
++
++        $perCategoria = $this->documenti->perCategoria($clienteId, $sedeId);
++        $rapportiPeriodo = $this->documenti->rapportiDeiPeriodi($clienteId, $sedeId);
++        $righePeriodi = [];
++        foreach ($periodi as $p) {
++            $doc = $rapportiPeriodo[(int) $p->id] ?? null;
++            $righePeriodi[] = [
++                'periodo'         => $p,
++                'documento'       => $doc,
++                'urlDocumento'    => $doc ? DownloadDocumenti::url($doc) : null,
++                'urlMisurazioni'  => AdminMisurazioni::url($clienteId, $sedeId, (int) $p->id),
++                'urlModifica'     => self::url($clienteId, $sedeId, ['periodo_mod' => $p->id]),
++            ];
++        }
++        $sezioni = [];
++        foreach (CategoriaDocumento::GENERALI as $cat) {
++            $docs = [];
++            foreach ($perCategoria[$cat] as $d) {
++                $docs[] = ['documento' => $d, 'url' => DownloadDocumenti::url($d)];
++            }
++            $sezioni[] = [
++                'categoria' => $cat,
++                'etichetta' => CategoriaDocumento::etichetta($cat),
++                'unico'     => CategoriaDocumento::eUnico($cat),
++                'accept'    => '.' . implode(',.', CategoriaDocumento::formati($cat)),
++                'formati'   => strtoupper(implode(', ', CategoriaDocumento::formati($cat))),
++                'documenti' => $docs,
++            ];
++        }
++        $esito = $this->prendi('form') ?? ['errori' => [], 'vecchi' => []];
++
++        echo $this->view->render('admin/rapporto', [
++            'cliente'        => $cliente,
++            'sede'           => $sede,
++            'righePeriodi'   => $righePeriodi,
++            'haPeriodi'      => $periodi !== [],
++            'modifica'       => $modifica,
++            'sezioni'        => $sezioni,
++            'riepilogo'      => $this->misurazioni->riepilogo($clienteId, $sedeId),
++            'errori'         => $esito['errori'],
++            'vecchi'         => $esito['vecchi'],
++            'flash'          => $this->prendi('flash'),
++            'maxUpload'      => size_format(wp_max_upload_size()),
++            'urlAdminPost'   => admin_url('admin-post.php'),
++            'urlSedi'        => AdminSedi::urlElenco($clienteId),
++            'urlPagina'      => self::url($clienteId, $sedeId),
++            'campiPeriodo'   => wp_nonce_field('gst_salva_periodo', '_wpnonce', true, false),
++            'nonceCarica'    => wp_create_nonce('gst_carica_documenti'),
++            'nonceElimina'   => wp_create_nonce('gst_elimina_documento'),
++        ]);
++        return true;
++    }
++
++    public function salvaPeriodo(): void
++    {
++        $this->controlla('gst_salva_periodo');
++        $cliente = (int) ($_POST['cliente_id'] ?? 0);
++        $sede = (int) ($_POST['sede_id'] ?? 0);
++        $id = (int) ($_POST['id'] ?? 0);
++        $dati = [];
++        foreach (['data_inizio', 'data_fine', 'data_invio_lab'] as $campo) {
++            $dati[$campo] = sanitize_text_field((string) wp_unslash($_POST[$campo] ?? ''));
++        }
++
++        try {
++            if ($id > 0) {
++                $this->rapporti->modificaPeriodo($cliente, $sede, $id, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Periodo aggiornato.']);
++            } else {
++                $this->rapporti->aggiungiPeriodo($cliente, $sede, $dati);
++                $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Periodo aggiunto.']);
++            }
++            wp_safe_redirect(self::url($cliente, $sede));
++        } catch (DatiNonValidi $e) {
++            $this->ricorda('form', ['errori' => $e->errori, 'vecchi' => $dati]);
++            wp_safe_redirect(self::url($cliente, $sede, $id > 0 ? ['periodo_mod' => $id] : []));
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Sede o periodo non trovati.']);
++            wp_safe_redirect(AdminSedi::urlElenco($cliente));
++        }
++        exit;
++    }
++
++    /** Carica uno o più file nella categoria scelta (per "rapporto_periodo" serve anche periodo_id). */
++    public function caricaDocumenti(): void
++    {
++        $this->controlla('gst_carica_documenti');
++        $cliente = (int) ($_POST['cliente_id'] ?? 0);
++        $sede = (int) ($_POST['sede_id'] ?? 0);
++        $categoria = sanitize_key((string) ($_POST['categoria'] ?? ''));
++        $periodo = (int) ($_POST['periodo_id'] ?? 0);
++
++        $caricati = 0;
++        $problemi = [];
++        $file = $this->fileCaricati('file');
++        if ($file === []) {
++            $problemi[] = 'Nessun file selezionato.';
++        }
++        foreach ($file as $f) {
++            $nome = sanitize_text_field((string) $f['name']); // $_FILES non ha gli slash aggiunti da WordPress
++            if ($f['error'] !== UPLOAD_ERR_OK) {
++                $problemi[] = "$nome: " . $this->erroreCaricamento($f['error']);
++                continue;
++            }
++            try {
++                $this->documenti->carica($cliente, $sede, $categoria, $periodo > 0 ? $periodo : null, $nome, $f['tmp_name'], (int) $f['size']);
++                $caricati++;
++            } catch (DatiNonValidi $e) {
++                $problemi[] = "$nome: " . implode(' ', $e->errori);
++            } catch (NonTrovato $e) {
++                $problemi[] = "$nome: sede o periodo non trovati.";
++            } catch (\RuntimeException $e) {
++                $problemi[] = "$nome: salvataggio non riuscito.";
++            }
++        }
++        $testo = ($caricati > 0 ? ($caricati === 1 ? '1 file caricato. ' : "$caricati file caricati. ") : '') . implode(' ', $problemi);
++        $this->ricorda('flash', ['tipo' => $problemi ? 'errore' : 'ok', 'testo' => trim($testo)]);
++        wp_safe_redirect(self::url($cliente, $sede));
++        exit;
++    }
++
++    public function eliminaDocumento(): void
++    {
++        $this->controlla('gst_elimina_documento');
++        $cliente = (int) ($_POST['cliente_id'] ?? 0);
++        $sede = (int) ($_POST['sede_id'] ?? 0);
++        try {
++            $this->documenti->elimina($cliente, $sede, (int) ($_POST['documento_id'] ?? 0));
++            $this->ricorda('flash', ['tipo' => 'ok', 'testo' => 'Documento eliminato.']);
++        } catch (NonTrovato $e) {
++            $this->ricorda('flash', ['tipo' => 'errore', 'testo' => 'Documento non trovato.']);
++        }
++        wp_safe_redirect(self::url($cliente, $sede));
++        exit;
++    }
++
++    /** Normalizza $_FILES (anche con campi multipli) in un elenco di file; salta i campi lasciati vuoti. */
++    private function fileCaricati(string $campo): array
++    {
++        if (!isset($_FILES[$campo])) {
++            return [];
++        }
++        $f = $_FILES[$campo];
++        $elenco = [];
++        $nomi = (array) $f['name'];
++        foreach ($nomi as $i => $nome) {
++            $errore = (int) ((array) $f['error'])[$i];
++            if ($errore === UPLOAD_ERR_NO_FILE) {
++                continue;
++            }
++            $elenco[] = [
++                'name'     => (string) $nome,
++                'tmp_name' => (string) ((array) $f['tmp_name'])[$i],
++                'error'    => $errore,
++                'size'     => (int) ((array) $f['size'])[$i],
++            ];
++        }
++        return $elenco;
++    }
++
++    private function erroreCaricamento(int $codice): string
++    {
++        return match ($codice) {
++            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'file troppo grande per il server (massimo ' . size_format(wp_max_upload_size()) . ').',
++            UPLOAD_ERR_PARTIAL => 'caricamento interrotto, riprova.',
++            default => 'caricamento non riuscito (codice ' . $codice . ').',
++        };
++    }
++
++    private function controlla(string $azione): void
++    {
++        if (!current_user_can(Auth::CAP_STAFF)) {
++            wp_die('Permesso negato.', 403);
++        }
++        check_admin_referer($azione);
++    }
++
++    private function ricorda(string $chiave, array $valore): void
++    {
++        set_transient("gst_rap_{$chiave}_" . $this->utente->id(), $valore, 60);
++    }
++
++    private function prendi(string $chiave): ?array
++    {
++        $k = "gst_rap_{$chiave}_" . $this->utente->id();
++        $valore = get_transient($k);
++        if ($valore === false) {
++            return null;
++        }
++        delete_transient($k);
++        return $valore;
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/AdminSedi.php b/gestionale/gestionale/src/Wp/AdminSedi.php
+index a442e00..e93dafd 100644
+--- a/gestionale/gestionale/src/Wp/AdminSedi.php
++++ b/gestionale/gestionale/src/Wp/AdminSedi.php
+@@ -60,7 +60,11 @@ final class AdminSedi
+ 
+         $righe = [];
+         foreach ($elenco as $s) {
+-            $righe[] = ['sede' => $s, 'urlModifica' => self::urlElenco($clienteId, ['sede' => $s->id])];
++            $righe[] = [
++                'sede'        => $s,
++                'urlModifica' => self::urlElenco($clienteId, ['sede' => $s->id]),
++                'urlRapporto' => AdminRapporti::url($clienteId, (int) $s->id),
++            ];
+         }
+         $esito = $this->prendi('form') ?? ['errori' => [], 'vecchi' => []];
+ 
+diff --git a/gestionale/gestionale/src/Wp/AreaClienti.php b/gestionale/gestionale/src/Wp/AreaClienti.php
+index 35014a8..df89dd3 100644
+--- a/gestionale/gestionale/src/Wp/AreaClienti.php
++++ b/gestionale/gestionale/src/Wp/AreaClienti.php
+@@ -2,8 +2,15 @@
+ namespace Gestionale\Wp;
+ 
+ use Gestionale\Application\ClienteCorrente;
++use Gestionale\Application\DocumentoService;
++use Gestionale\Application\MisurazioneService;
++use Gestionale\Application\RapportoService;
+ use Gestionale\Application\ReferenteService;
+ use Gestionale\Application\SedeService;
++use Gestionale\Domain\Cliente;
++use Gestionale\Domain\Documento;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\Sede;
+ use Gestionale\Presentazione\View;
+ 
+ /**
+@@ -17,6 +24,7 @@ final class AreaClienti
+ {
+     public const BASE = 'area-clienti';
+     public const VAR  = 'gst_vista';
++    public const VAR_SEDE = 'gst_sede';
+ 
+     /** Voci del menu dell'area clienti, nell'ordine in cui compaiono: vista => etichetta. */
+     public const MENU = ['panoramica' => 'Panoramica', 'sedi' => 'Sedi', 'profilo' => 'Profilo'];
+@@ -25,6 +33,9 @@ final class AreaClienti
+         private ClienteCorrente $corrente,
+         private ReferenteService $referenti,
+         private SedeService $sedi,
++        private RapportoService $rapporti,
++        private MisurazioneService $misurazioni,
++        private DocumentoService $documenti,
+         private View $view
+     )
+     {
+@@ -39,13 +50,15 @@ final class AreaClienti
+     public static function aggiungiRegole(): void
+     {
+         add_rewrite_rule('^' . self::BASE . '/?$', 'index.php?' . self::VAR . '=panoramica', 'top');
++        // Dettaglio di una sede: /area-clienti/sedi/<uuid>/ (l'uuid, non l'id numerico, è l'identificativo pubblico)
++        add_rewrite_rule('^' . self::BASE . '/sedi/([0-9a-fA-F-]{36})/?$', 'index.php?' . self::VAR . '=sede&' . self::VAR_SEDE . '=$matches[1]', 'top');
+         add_rewrite_rule('^' . self::BASE . '/([a-z-]+)/?$', 'index.php?' . self::VAR . '=$matches[1]', 'top');
+     }
+ 
+     public function registra(): void
+     {
+         add_action('init', [self::class, 'aggiungiRegole']);
+-        add_filter('query_vars', static fn(array $v) => array_merge($v, [self::VAR]));
++        add_filter('query_vars', static fn(array $v) => array_merge($v, [self::VAR, self::VAR_SEDE]));
+         // Priorità 1: interveniamo prima che WordPress tenti redirect o pagine 404.
+         add_action('template_redirect', [$this, 'gestisci'], 1);
+     }
+@@ -62,12 +75,14 @@ final class AreaClienti
+             'login'                => $this->login(),
+             'esci'                 => $this->esci(),
+             'panoramica', 'sedi', 'profilo' => $this->pagina($vista),
++            'sede'                 => $this->paginaSede(),
+             default                => $this->mostra('area/non-trovata', [], 'Pagina non trovata', $vista, 404),
+         };
+         exit;
+     }
+ 
+-    private function pagina(string $vista): void
++    /** Il cliente a cui mostrare la pagina; se non c'è (non loggato / nessun cliente collegato) risponde da sé e restituisce null. */
++    private function clienteOppureRisposta(string $vista): ?Cliente
+     {
+         if (!is_user_logged_in()) {
+             wp_safe_redirect(self::url('login'));
+@@ -81,6 +96,14 @@ final class AreaClienti
+                 'Accesso non disponibile',
+                 $vista
+             );
++        }
++        return $cliente;
++    }
++
++    private function pagina(string $vista): void
++    {
++        $cliente = $this->clienteOppureRisposta($vista);
++        if ($cliente === null) {
+             return;
+         }
+         $titoli = self::MENU;
+@@ -94,6 +117,42 @@ final class AreaClienti
+         $this->mostra('area/' . $vista, $dati, $titoli[$vista], $vista);
+     }
+ 
++    /** Dettaglio di una sede del cliente: periodi, punti di monitoraggio, media annua e documenti. */
++    private function paginaSede(): void
++    {
++        $cliente = $this->clienteOppureRisposta('sedi');
++        if ($cliente === null) {
++            return;
++        }
++        $uuid = (string) get_query_var(self::VAR_SEDE);
++        try {
++            if (!preg_match('/^[0-9a-f-]{36}$/i', $uuid)) {
++                throw new NonTrovato('uuid non valido');
++            }
++            $clienteId = (int) $cliente->id;
++            $sede = $this->sedi->trovaPerUuid($clienteId, $uuid); // solo se la sede è di questo cliente
++            $sedeId = (int) $sede->id;
++            $periodi = $this->rapporti->periodi($clienteId, $sedeId);
++            $misurePerPeriodo = [];
++            foreach ($periodi as $p) {
++                $misurePerPeriodo[(int) $p->id] = $this->misurazioni->elenco($clienteId, $sedeId, (int) $p->id);
++            }
++            $dati = [
++                'cliente'          => $cliente,
++                'sede'             => $sede,
++                'periodi'          => $periodi,
++                'rapportiPeriodo'  => $this->documenti->rapportiDeiPeriodi($clienteId, $sedeId),
++                'misurePerPeriodo' => $misurePerPeriodo,
++                'riepilogo'        => $this->misurazioni->riepilogo($clienteId, $sedeId),
++                'documenti'        => $this->documenti->perCategoria($clienteId, $sedeId),
++            ];
++        } catch (NonTrovato $e) {
++            $this->mostra('area/non-trovata', ['cliente' => $cliente], 'Pagina non trovata', 'sedi', 404);
++            return;
++        }
++        $this->mostra('area/sede', $dati, $sede->nominativo, 'sedi');
++    }
++
+     private function login(): void
+     {
+         if (is_user_logged_in() && $this->corrente->cliente() !== null) {
+@@ -142,7 +201,11 @@ final class AreaClienti
+     /** Disegna una pagina dentro al layout comune. */
+     private function mostra(string $template, array $dati, string $titolo, string $vista, int $stato = 200): void
+     {
+-        $contenuto = $this->view->render($template, $dati);
++        $contenuto = $this->view->render($template, $dati + [
++            'urlSede'    => static fn(Sede $s): string => self::url('sedi/' . $s->uuid),
++            'urlElencoSedi' => self::url('sedi'),
++            'urlScarica' => static fn(Documento $d): string => DownloadDocumenti::url($d),
++        ]);
+         status_header($stato);
+         echo $this->view->render('area/layout', [
+             'titolo'           => $titolo,
+diff --git a/gestionale/gestionale/src/Wp/DownloadDocumenti.php b/gestionale/gestionale/src/Wp/DownloadDocumenti.php
+new file mode 100644
+index 0000000..9fc6899
+--- /dev/null
++++ b/gestionale/gestionale/src/Wp/DownloadDocumenti.php
+@@ -0,0 +1,64 @@
++<?php
++namespace Gestionale\Wp;
++
++use Gestionale\Application\DocumentoService;
++use Gestionale\Domain\Documento;
++use Gestionale\Domain\Eccezioni\NonTrovato;
++use Gestionale\Domain\TipoFile;
++
++/**
++ * Unica porta d'uscita dei documenti: i file stanno in una cartella privata e si scaricano
++ * solo da qui, dopo aver controllato che l'utente sia loggato e abbia diritto a quel documento
++ * (staff: tutti; cliente: solo quelli delle proprie sedi). Un documento non permesso risponde
++ * come uno inesistente, per non rivelare cosa c'è.
++ */
++final class DownloadDocumenti
++{
++    public function __construct(private DocumentoService $documenti)
++    {
++    }
++
++    public function registra(): void
++    {
++        add_action('admin_post_gst_scarica', [$this, 'scarica']);
++    }
++
++    public static function url(Documento $d): string
++    {
++        return add_query_arg(['action' => 'gst_scarica', 'd' => $d->uuid], admin_url('admin-post.php'));
++    }
++
++    public function scarica(): void
++    {
++        if (!is_user_logged_in()) {
++            wp_die('Accesso negato.', 'Accesso negato', ['response' => 403]);
++        }
++        $uuid = (string) ($_GET['d'] ?? '');
++        $percorso = null;
++        try {
++            if (preg_match('/^[0-9a-f-]{36}$/i', $uuid)) {
++                $doc = $this->documenti->trovaPerUuid($uuid);
++                $percorso = $this->documenti->puoScaricare($doc) ? $this->documenti->percorso($doc) : null;
++            }
++        } catch (NonTrovato $e) {
++            $percorso = null;
++        }
++        if ($percorso === null) {
++            wp_die('Documento non trovato.', 'Non trovato', ['response' => 404]);
++        }
++
++        $nome = $doc->nomeOriginale !== '' ? $doc->nomeOriginale : 'documento.' . $doc->estensione;
++        $ascii = preg_replace('/[^A-Za-z0-9._-]+/', '_', $nome) ?: 'documento.' . $doc->estensione;
++        while (ob_get_level() > 0) {
++            ob_end_clean();
++        }
++        nocache_headers();
++        header('Content-Type: ' . TipoFile::mime($doc->estensione));
++        header('X-Content-Type-Options: nosniff');
++        header('Content-Length: ' . (string) filesize($percorso));
++        header('Content-Disposition: ' . (TipoFile::inLinea($doc->estensione) ? 'inline' : 'attachment')
++            . '; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($nome));
++        readfile($percorso);
++        exit;
++    }
++}
+diff --git a/gestionale/gestionale/src/Wp/Plugin.php b/gestionale/gestionale/src/Wp/Plugin.php
+index abd7415..9aec05e 100644
+--- a/gestionale/gestionale/src/Wp/Plugin.php
++++ b/gestionale/gestionale/src/Wp/Plugin.php
+@@ -3,10 +3,18 @@ namespace Gestionale\Wp;
+ 
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ClienteService;
++use Gestionale\Application\DocumentoService;
++use Gestionale\Application\MisurazioneService;
++use Gestionale\Application\RapportoService;
+ use Gestionale\Application\ReferenteService;
+ use Gestionale\Application\SedeService;
++use Gestionale\Infrastructure\File\ArchivioFileDisco;
+ use Gestionale\Infrastructure\Migrations\Installer;
+ use Gestionale\Infrastructure\Wpdb\WpdbClienteRepository;
++use Gestionale\Infrastructure\Wpdb\WpdbDocumentoRepository;
++use Gestionale\Infrastructure\Wpdb\WpdbMisurazioneRepository;
++use Gestionale\Infrastructure\Wpdb\WpdbPeriodoRepository;
++use Gestionale\Infrastructure\Wpdb\WpdbRapportoRepository;
+ use Gestionale\Infrastructure\Wpdb\WpdbReferenteRepository;
+ use Gestionale\Infrastructure\Wpdb\WpdbSedeRepository;
+ use Gestionale\Presentazione\View;
+@@ -20,7 +28,10 @@ final class Plugin
+     public static function avvia(): void
+     {
+         global $wpdb;
+-        Installer::aggiornaSeServe();
++        if (Installer::aggiornaSeServe()) {
++            // Dopo un aggiornamento rigenera gli indirizzi (una volta sola), così le nuove pagine funzionano subito.
++            add_action('init', 'flush_rewrite_rules', 99);
++        }
+ 
+         $repository = new WpdbClienteRepository($wpdb);
+         $utente     = new WpUtenteCorrente();
+@@ -28,17 +39,30 @@ final class Plugin
+         $corrente   = new ClienteCorrente($repository, $utente);
+         $referenti  = new ReferenteService(new WpdbReferenteRepository($wpdb), $repository);
+         $sedi       = new SedeService(new WpdbSedeRepository($wpdb), $repository);
++        $rapporti   = new RapportoService(new WpdbRapportoRepository($wpdb), new WpdbPeriodoRepository($wpdb), $sedi);
++        $misure     = new MisurazioneService(new WpdbMisurazioneRepository($wpdb), $rapporti);
++        // Cartella privata dei documenti: di default dentro uploads/gestionale-privato (protetta da .htaccess);
++        // meglio una fuori dalla cartella pubblica, impostabile con define('GST_ARCHIVIO_PATH', '/percorso/privato') in wp-config.php.
++        $archivio   = new ArchivioFileDisco(static fn(): string => defined('GST_ARCHIVIO_PATH')
++            ? (string) GST_ARCHIVIO_PATH
++            : wp_upload_dir()['basedir'] . '/gestionale-privato');
++        $documenti  = new DocumentoService(new WpdbDocumentoRepository($wpdb), $archivio, $rapporti, $utente, $corrente);
+         $view       = new View(GST_PATH . 'templates');
+ 
+         (new Auth())->registra();
+-        (new AreaClienti($corrente, $referenti, $sedi, $view))->registra();
++        (new AreaClienti($corrente, $referenti, $sedi, $rapporti, $misure, $documenti, $view))->registra();
+ 
+         if (is_admin()) {
++            (new DownloadDocumenti($documenti))->registra(); // anche i clienti scaricano da admin-post.php
+             $adminReferenti = new AdminReferenti($referenti, $servizio, $utente, $view);
+             $adminReferenti->registra();
+             $adminSedi = new AdminSedi($sedi, $servizio, $utente, $view);
+             $adminSedi->registra();
+-            (new AdminClienti($servizio, $adminReferenti, $adminSedi, $utente, $view))->registra();
++            $adminRapporti = new AdminRapporti($rapporti, $documenti, $misure, $sedi, $servizio, $utente, $view);
++            $adminRapporti->registra();
++            $adminMisure = new AdminMisurazioni($misure, $rapporti, $sedi, $servizio, $utente, $view);
++            $adminMisure->registra();
++            (new AdminClienti($servizio, $adminReferenti, $adminSedi, $adminRapporti, $adminMisure, $utente, $view))->registra();
+         }
+     }
+ 
+diff --git a/gestionale/gestionale/templates/admin/misurazioni.php b/gestionale/gestionale/templates/admin/misurazioni.php
+new file mode 100644
+index 0000000..458eb34
+--- /dev/null
++++ b/gestionale/gestionale/templates/admin/misurazioni.php
+@@ -0,0 +1,118 @@
++<?php
++$v = static function (string $k) use ($vecchi, $modifica) {
++    if (isset($vecchi[$k])) { return $vecchi[$k]; }
++    if (!$modifica) { return in_array($k, ['pareti', 'pavimento'], true) ? [] : ''; }
++    return match ($k) {
++        'numero_punto' => (string) $modifica->numeroPunto, 'cr39' => $modifica->cr39, 'locale' => $modifica->locale, 'piano' => $modifica->piano,
++        'pareti' => $modifica->pareti, 'pavimento' => $modifica->pavimento, 'finestre' => $modifica->finestre, 'aerazione' => $modifica->aerazione,
++        'altezza_soffitto' => $modifica->altezzaSoffitto === null ? '' : (string) $modifica->altezzaSoffitto,
++        'concentrazione' => $modifica->concentrazione === null ? '' : (string) $modifica->concentrazione,
++        'incertezza' => $modifica->incertezza === null ? '' : (string) $modifica->incertezza,
++        'intervento_risanamento' => $modifica->interventoRisanamento, 'note' => $modifica->note, default => '',
++    };
++};
++$err = static fn(string $k) => isset($errori[$k]) ? '<p class="description" style="color:#b32d2e">' . htmlspecialchars($errori[$k], ENT_QUOTES, 'UTF-8') . '</p>' : '';
++$sigle = static fn(array $s) => $s ? implode(', ', $s) : '–';
++?>
++<div class="wrap">
++  <h1>Punti di monitoraggio – <?= (int) $periodo->numero ?>° periodo</h1>
++  <p><strong><?= $this->e($sede->nominativo) ?></strong> (<?= $this->e($cliente->nome) ?>) · dal <?= $this->e($this->data($periodo->dataInizio)) ?> al <?= $this->e($this->data($periodo->dataFine)) ?>
++     · <a href="<?= $this->e($urlRapporto) ?>">← Torna al rapporto di prova</a></p>
++
++  <?php if ($flash): ?>
++    <div class="notice notice-<?= $flash['tipo'] === 'ok' ? 'success' : 'error' ?>"><p><?= $this->e($flash['testo']) ?></p></div>
++  <?php endif; ?>
++
++  <?php if ($puoCopiare): ?>
++    <form method="post" action="<?= $this->e($urlAdminPost) ?>" style="margin:12px 0">
++      <input type="hidden" name="action" value="gst_copia_punti">
++      <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>"><input type="hidden" name="periodo_id" value="<?= (int) $periodo->id ?>">
++      <input type="hidden" name="_wpnonce" value="<?= $this->e($nonceCopia) ?>">
++      <button type="submit" class="button button-primary">Copia i punti dal periodo precedente</button>
++      <span class="description">Riporta numero punto, locale, piano, pareti, pavimento, finestre, aerazione e altezza; restano da compilare CR-39 e concentrazioni.</span>
++    </form>
++  <?php endif; ?>
++
++  <div style="overflow-x:auto">
++  <table class="widefat striped" style="margin-top:12px">
++    <thead><tr><th>Punto</th><th>CR-39</th><th>Locale</th><th>Piano</th><th>Pareti</th><th>Pavim.</th><th>Finestre</th><th>Aeraz.</th><th>H (m)</th><th>Conc. ± inc. (Bq/m³)</th><th>Risanam.</th><th>Note</th><th>Azioni</th></tr></thead>
++    <tbody>
++    <?php if (!$righe): ?><tr><td colspan="13">Nessun punto in questo periodo.</td></tr><?php endif; ?>
++    <?php foreach ($righe as $r): $m = $r['m']; ?>
++      <tr>
++        <td><strong><?= (int) $m->numeroPunto ?></strong></td>
++        <td><?= $this->e($m->cr39) ?></td>
++        <td><?= $this->e($m->locale) ?></td>
++        <td><?= $this->e($m->piano) ?></td>
++        <td><?= $this->e($sigle($m->pareti)) ?></td>
++        <td><?= $this->e($sigle($m->pavimento)) ?></td>
++        <td><?= $this->e($m->finestre === '' ? '–' : strtoupper($m->finestre)) ?></td>
++        <td><?= $this->e($m->aerazione === '' ? '–' : $m->aerazione) ?></td>
++        <td><?= $this->e($this->numero($m->altezzaSoffitto)) ?></td>
++        <td><?= $m->concentrazione === null ? '–' : $this->e($this->numero($m->concentrazione) . ($m->incertezza !== null ? ' ± ' . $this->numero($m->incertezza) : '')) ?></td>
++        <td><?= $this->e($m->interventoRisanamento === '' ? '–' : strtoupper($m->interventoRisanamento)) ?></td>
++        <td><?= $this->e($m->note) ?></td>
++        <td style="white-space:nowrap">
++          <a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a>
++          <form method="post" action="<?= $this->e($urlAdminPost) ?>" style="display:inline" onsubmit="return confirm('Eliminare questo punto?');">
++            <input type="hidden" name="action" value="gst_elimina_misurazione">
++            <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>"><input type="hidden" name="periodo_id" value="<?= (int) $periodo->id ?>">
++            <input type="hidden" name="id" value="<?= (int) $m->id ?>"><input type="hidden" name="_wpnonce" value="<?= $this->e($nonceElimina) ?>">
++            <button type="submit" class="button">Elimina</button>
++          </form>
++        </td>
++      </tr>
++    <?php endforeach; ?>
++    </tbody>
++  </table>
++  </div>
++  <p class="description">Legenda — Pareti: T contatto con il terreno, L contatto con altri locali, CA cavedio areato, A altro · Pavimento: come le pareti, più G galleggiante · Aerazione: RI+RA riscaldamento + raffreddamento, RI riscaldamento, RA raffreddamento, N nessuno.</p>
++
++  <h2 style="margin-top:28px"><?= $modifica ? 'Modifica punto ' . (int) $modifica->numeroPunto : 'Aggiungi punto' ?></h2>
++  <form method="post" action="<?= $this->e($urlAdminPost) ?>">
++    <input type="hidden" name="action" value="gst_salva_misurazione">
++    <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>"><input type="hidden" name="periodo_id" value="<?= (int) $periodo->id ?>">
++    <input type="hidden" name="id" value="<?= $modifica ? (int) $modifica->id : 0 ?>">
++    <?= $campiSicurezza ?>
++    <table class="form-table" role="presentation">
++      <?php foreach ([
++        'numero_punto' => 'N° punto di monitoraggio *', 'cr39' => 'N° CR-39 di questo periodo', 'locale' => 'Nome del locale', 'piano' => 'N° del piano',
++      ] as $k => $et): ?>
++        <tr><th scope="row"><label for="<?= $k ?>"><?= $et ?></label></th>
++          <td><input class="regular-text" type="text" id="<?= $k ?>" name="<?= $k ?>" value="<?= $this->e($v($k)) ?>"><?= $err($k) ?></td></tr>
++      <?php endforeach; ?>
++      <?php foreach (['pareti' => ['Pareti', \Gestionale\Domain\Misurazione::PARETI], 'pavimento' => ['Pavimento', \Gestionale\Domain\Misurazione::PAVIMENTO]] as $k => [$et, $opz]): ?>
++        <tr><th scope="row"><?= $et ?></th><td>
++          <?php foreach ($opz as $sigla => $desc): ?>
++            <label style="margin-right:14px"><input type="checkbox" name="<?= $k ?>[]" value="<?= $this->e((string) $sigla) ?>"<?= in_array((string) $sigla, $v($k), true) ? ' checked' : '' ?>> <?= $this->e((string) $sigla) ?> <span class="description">(<?= $this->e($desc) ?>)</span></label>
++          <?php endforeach; ?><?= $err($k) ?></td></tr>
++      <?php endforeach; ?>
++      <tr><th scope="row">Finestre</th><td>
++        <?php foreach (\Gestionale\Domain\Misurazione::SI_NO as $val => $et): ?>
++          <label style="margin-right:14px"><input type="radio" name="finestre" value="<?= $val ?>"<?= $v('finestre') === $val ? ' checked' : '' ?>> <?= $et ?></label>
++        <?php endforeach; ?>
++        <label><input type="radio" name="finestre" value=""<?= $v('finestre') === '' ? ' checked' : '' ?>> non indicato</label><?= $err('finestre') ?></td></tr>
++      <tr><th scope="row">Aerazione</th><td>
++        <?php foreach (\Gestionale\Domain\Misurazione::AERAZIONE as $val => $et): ?>
++          <label style="margin-right:14px"><input type="radio" name="aerazione" value="<?= $this->e((string) $val) ?>"<?= $v('aerazione') === (string) $val ? ' checked' : '' ?>> <?= $this->e((string) $val) ?> <span class="description">(<?= $this->e($et) ?>)</span></label>
++        <?php endforeach; ?>
++        <label><input type="radio" name="aerazione" value=""<?= $v('aerazione') === '' ? ' checked' : '' ?>> non indicata</label><?= $err('aerazione') ?></td></tr>
++      <tr><th scope="row"><label for="altezza_soffitto">Altezza soffitto (m)</label></th>
++        <td><input type="text" inputmode="decimal" id="altezza_soffitto" name="altezza_soffitto" value="<?= $this->e($v('altezza_soffitto')) ?>" size="8"><?= $err('altezza_soffitto') ?></td></tr>
++      <tr><th scope="row"><label for="concentrazione">Concentrazione ± incertezza (Bq/m³)</label></th>
++        <td><input type="text" inputmode="decimal" id="concentrazione" name="concentrazione" value="<?= $this->e($v('concentrazione')) ?>" size="10"> ±
++            <input type="text" inputmode="decimal" id="incertezza" name="incertezza" value="<?= $this->e($v('incertezza')) ?>" size="10"><?= $err('concentrazione') ?><?= $err('incertezza') ?></td></tr>
++      <tr><th scope="row">Intervento esperto di risanamento radon</th><td>
++        <?php foreach (\Gestionale\Domain\Misurazione::SI_NO as $val => $et): ?>
++          <label style="margin-right:14px"><input type="radio" name="intervento_risanamento" value="<?= $val ?>"<?= $v('intervento_risanamento') === $val ? ' checked' : '' ?>> <?= $et ?></label>
++        <?php endforeach; ?>
++        <label><input type="radio" name="intervento_risanamento" value=""<?= $v('intervento_risanamento') === '' ? ' checked' : '' ?>> non indicato</label><?= $err('intervento_risanamento') ?></td></tr>
++      <tr><th scope="row"><label for="note">Note</label></th>
++        <td><textarea class="large-text" rows="3" id="note" name="note"><?= $this->e($v('note')) ?></textarea><?= $err('note') ?></td></tr>
++    </table>
++    <p class="submit">
++      <button type="submit" class="button button-primary"><?= $modifica ? 'Salva modifiche' : 'Aggiungi punto' ?></button>
++      <?php if ($modifica): ?><a class="button" href="<?= $this->e($urlPagina) ?>">Annulla</a><?php endif; ?>
++    </p>
++  </form>
++</div>
+diff --git a/gestionale/gestionale/templates/admin/rapporto.php b/gestionale/gestionale/templates/admin/rapporto.php
+new file mode 100644
+index 0000000..a9ac523
+--- /dev/null
++++ b/gestionale/gestionale/templates/admin/rapporto.php
+@@ -0,0 +1,150 @@
++<?php
++$v = static fn(string $k) => $vecchi[$k] ?? ($modifica ? match ($k) {
++    'data_inizio' => $modifica->dataInizio, 'data_fine' => $modifica->dataFine, 'data_invio_lab' => $modifica->dataInvioLab ?? '', default => '',
++} : '');
++$primoPeriodo = !$haPeriodi || ($modifica && $modifica->numero === 1);
++$mostraInizio = $primoPeriodo; // solo il primo periodo ha un inizio proprio
++?>
++<div class="wrap">
++  <h1>Rapporto di prova – <?= $this->e($sede->nominativo) ?></h1>
++  <p><a href="<?= $this->e($urlSedi) ?>">← Torna alle sedi di <?= $this->e($cliente->nome) ?></a></p>
++
++  <?php if ($flash): ?>
++    <div class="notice notice-<?= $flash['tipo'] === 'ok' ? 'success' : 'error' ?>"><p><?= $this->e($flash['testo']) ?></p></div>
++  <?php endif; ?>
++
++  <h2>Periodi (cicli di monitoraggio)</h2>
++  <table class="widefat striped">
++    <thead><tr><th>Periodo</th><th>Inizio</th><th>Fine</th><th>Invio dosimetri al laboratorio</th><th>Rapporto di prova (PDF)</th><th>Azioni</th></tr></thead>
++    <tbody>
++    <?php if (!$righePeriodi): ?>
++      <tr><td colspan="6">Nessun periodo. Crea il primo qui sotto, con data di inizio e di fine.</td></tr>
++    <?php endif; ?>
++    <?php foreach ($righePeriodi as $r): $p = $r['periodo']; ?>
++      <tr>
++        <td><strong><?= (int) $p->numero ?>°</strong></td>
++        <td><?= $this->e($this->data($p->dataInizio)) ?></td>
++        <td><?= $this->e($this->data($p->dataFine)) ?></td>
++        <td><?= $this->e($this->data($p->dataInvioLab)) ?></td>
++        <td>
++          <?php if ($r['documento']): $d = $r['documento']; ?>
++            <a href="<?= $this->e($r['urlDocumento']) ?>"><?= $this->e($d->nomeOriginale) ?></a>
++            <span class="description">(<?= $this->e($this->dimensione($d->dimensione)) ?>)</span>
++            <form method="post" action="<?= $this->e($urlAdminPost) ?>" style="display:inline" onsubmit="return confirm('Eliminare questo documento?');">
++              <input type="hidden" name="action" value="gst_elimina_documento">
++              <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>">
++              <input type="hidden" name="documento_id" value="<?= (int) $d->id ?>"><input type="hidden" name="_wpnonce" value="<?= $this->e($nonceElimina) ?>">
++              <button type="submit" class="button-link-delete">Elimina</button>
++            </form>
++          <?php else: ?>
++            <span class="description">non caricato</span>
++          <?php endif; ?>
++          <form method="post" enctype="multipart/form-data" action="<?= $this->e($urlAdminPost) ?>" style="margin-top:6px">
++            <input type="hidden" name="action" value="gst_carica_documenti">
++            <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>">
++            <input type="hidden" name="categoria" value="rapporto_periodo"><input type="hidden" name="periodo_id" value="<?= (int) $p->id ?>">
++            <input type="hidden" name="_wpnonce" value="<?= $this->e($nonceCarica) ?>">
++            <input type="file" name="file[]" accept=".pdf" required>
++            <button type="submit" class="button"><?= $r['documento'] ? 'Sostituisci' : 'Carica' ?></button>
++          </form>
++        </td>
++        <td style="white-space:nowrap">
++          <a class="button button-primary" href="<?= $this->e($r['urlMisurazioni']) ?>">Punti di monitoraggio</a>
++          <a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica date</a>
++        </td>
++      </tr>
++    <?php endforeach; ?>
++    </tbody>
++  </table>
++  <p class="description">Dimensione massima per file: <?= $this->e($maxUpload) ?>.</p>
++
++  <h3 style="margin-top:20px"><?= $modifica ? 'Modifica periodo ' . (int) $modifica->numero . '°' : ($haPeriodi ? 'Aggiungi un periodo' : 'Crea il primo periodo') ?></h3>
++  <form method="post" action="<?= $this->e($urlAdminPost) ?>">
++    <input type="hidden" name="action" value="gst_salva_periodo">
++    <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>">
++    <input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>">
++    <input type="hidden" name="id" value="<?= $modifica ? (int) $modifica->id : 0 ?>">
++    <?= $campiPeriodo ?>
++    <table class="form-table" role="presentation">
++      <?php if ($mostraInizio): ?>
++      <tr>
++        <th scope="row"><label for="data_inizio">Data inizio *</label></th>
++        <td><input type="date" id="data_inizio" name="data_inizio" value="<?= $this->e($v('data_inizio')) ?>">
++          <?php if (isset($errori['data_inizio'])): ?><p class="description" style="color:#b32d2e"><?= $this->e($errori['data_inizio']) ?></p><?php endif; ?></td>
++      </tr>
++      <?php elseif ($modifica): ?>
++      <tr><th scope="row">Data inizio</th><td><?= $this->e($this->data($modifica->dataInizio)) ?> <span class="description">(coincide con la fine del periodo precedente)</span></td></tr>
++      <?php else: ?>
++      <tr><th scope="row">Data inizio</th><td class="description">Coincide con la fine del periodo precedente.</td></tr>
++      <?php endif; ?>
++      <tr>
++        <th scope="row"><label for="data_fine">Data fine *</label></th>
++        <td><input type="date" id="data_fine" name="data_fine" value="<?= $this->e($v('data_fine')) ?>">
++          <?php if (isset($errori['data_fine'])): ?><p class="description" style="color:#b32d2e"><?= $this->e($errori['data_fine']) ?></p><?php endif; ?></td>
++      </tr>
++      <tr>
++        <th scope="row"><label for="data_invio_lab">Data invio dosimetri al laboratorio</label></th>
++        <td><input type="date" id="data_invio_lab" name="data_invio_lab" value="<?= $this->e($v('data_invio_lab')) ?>">
++          <?php if (isset($errori['data_invio_lab'])): ?><p class="description" style="color:#b32d2e"><?= $this->e($errori['data_invio_lab']) ?></p><?php endif; ?></td>
++      </tr>
++    </table>
++    <p class="submit">
++      <button type="submit" class="button button-primary"><?= $modifica ? 'Salva modifiche' : 'Aggiungi periodo' ?></button>
++      <?php if ($modifica): ?><a class="button" href="<?= $this->e($urlPagina) ?>">Annulla</a><?php endif; ?>
++    </p>
++  </form>
++
++  <?php if ($haPeriodi): ?>
++  <h2 style="margin-top:32px">Documenti del rapporto di prova</h2>
++  <?php foreach ($sezioni as $s): ?>
++    <h3><?= $this->e($s['etichetta']) ?> <span class="description">(<?= $this->e($s['formati']) ?><?= $s['unico'] ? ' · un solo documento' : ' · più documenti' ?>)</span></h3>
++    <?php if (!$s['documenti']): ?><p class="description">Nessun documento.</p><?php else: ?>
++      <table class="widefat striped" style="max-width:760px"><tbody>
++      <?php foreach ($s['documenti'] as $x): $d = $x['documento']; ?>
++        <tr>
++          <td><a href="<?= $this->e($x['url']) ?>"><?= $this->e($d->nomeOriginale) ?></a></td>
++          <td class="description"><?= $this->e($this->dimensione($d->dimensione)) ?></td>
++          <td style="text-align:right">
++            <form method="post" action="<?= $this->e($urlAdminPost) ?>" onsubmit="return confirm('Eliminare questo documento?');">
++              <input type="hidden" name="action" value="gst_elimina_documento">
++              <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>">
++              <input type="hidden" name="documento_id" value="<?= (int) $d->id ?>"><input type="hidden" name="_wpnonce" value="<?= $this->e($nonceElimina) ?>">
++              <button type="submit" class="button-link-delete">Elimina</button>
++            </form>
++          </td>
++        </tr>
++      <?php endforeach; ?>
++      </tbody></table>
++    <?php endif; ?>
++    <form method="post" enctype="multipart/form-data" action="<?= $this->e($urlAdminPost) ?>" style="margin:8px 0 18px">
++      <input type="hidden" name="action" value="gst_carica_documenti">
++      <input type="hidden" name="cliente_id" value="<?= (int) $cliente->id ?>"><input type="hidden" name="sede_id" value="<?= (int) $sede->id ?>">
++      <input type="hidden" name="categoria" value="<?= $this->e($s['categoria']) ?>"><input type="hidden" name="_wpnonce" value="<?= $this->e($nonceCarica) ?>">
++      <input type="file" name="file[]" accept="<?= $this->e($s['accept']) ?>"<?= $s['unico'] ? '' : ' multiple' ?> required>
++      <button type="submit" class="button"><?= $s['unico'] ? ($s['documenti'] ? 'Sostituisci' : 'Carica') : 'Carica' ?></button>
++    </form>
++  <?php endforeach; ?>
++
++  <h2 style="margin-top:32px">Quadro dei punti di monitoraggio</h2>
++  <?php if (!$riepilogo): ?>
++    <p class="description">Nessun punto inserito: aprili dal pulsante “Punti di monitoraggio” di ogni periodo.</p>
++  <?php else: ?>
++    <table class="widefat striped">
++      <thead><tr><th>Punto</th><th>Locale</th><?php foreach ($righePeriodi as $r): ?><th>Conc. <?= (int) $r['periodo']->numero ?>° periodo (Bq/m³)</th><?php endforeach; ?><th>Media annua ± incertezza (Bq/m³)</th></tr></thead>
++      <tbody>
++      <?php foreach ($riepilogo as $q): ?>
++        <tr>
++          <td><strong><?= (int) $q['punto'] ?></strong></td>
++          <td><?= $this->e($q['locale']) ?></td>
++          <?php foreach ($righePeriodi as $r): $m = $q['misure'][$r['periodo']->numero] ?? null; ?>
++            <td><?= $m && $m->concentrazione !== null ? $this->e($this->numero($m->concentrazione) . ($m->incertezza !== null ? ' ± ' . $this->numero($m->incertezza) : '')) : '–' ?></td>
++          <?php endforeach; ?>
++          <td><?= $q['media'] ? $this->e($this->numero($q['media']['media']) . ($q['media']['incertezza'] !== null ? ' ± ' . $this->numero($q['media']['incertezza']) : '')) : '–' ?></td>
++        </tr>
++      <?php endforeach; ?>
++      </tbody>
++    </table>
++    <p class="description">La media annua è calcolata automaticamente sui periodi in cui il punto ha una concentrazione.</p>
++  <?php endif; ?>
++  <?php endif; ?>
++</div>
+diff --git a/gestionale/gestionale/templates/admin/sedi.php b/gestionale/gestionale/templates/admin/sedi.php
+index 65dc233..c30299a 100644
+--- a/gestionale/gestionale/templates/admin/sedi.php
++++ b/gestionale/gestionale/templates/admin/sedi.php
+@@ -20,7 +20,8 @@ $valore = static fn(string $k) => $vecchi[$k] ?? ($modifica ? $modifica->$k : ''
+         <td><strong><?= $this->e($s->nominativo) ?></strong></td>
+         <td><?= $this->e($s->indirizzo) ?></td>
+         <td><?= $this->e($s->tecnico) ?></td>
+-        <td><a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a></td>
++        <td style="white-space:nowrap"><a class="button" href="<?= $this->e($r['urlModifica']) ?>">Modifica</a>
++          <a class="button button-primary" href="<?= $this->e($r['urlRapporto']) ?>">Rapporto di prova</a></td>
+       </tr>
+     <?php endforeach; ?>
+     </tbody>
+diff --git a/gestionale/gestionale/templates/area/panoramica.php b/gestionale/gestionale/templates/area/panoramica.php
+index a7cbfd7..4527813 100644
+--- a/gestionale/gestionale/templates/area/panoramica.php
++++ b/gestionale/gestionale/templates/area/panoramica.php
+@@ -7,7 +7,7 @@
+       <p class="vuoto">Le sedi collegate al tuo account compariranno qui.</p>
+     <?php else: ?>
+       <?php foreach ($sedi as $s): ?>
+-        <p><strong><?= $this->e($s->nominativo) ?></strong><?= $s->indirizzo !== '' ? '<br><span class="sottotitolo">' . $this->e($s->indirizzo) . '</span>' : '' ?></p>
++        <p><strong><a href="<?= $this->e($urlSede($s)) ?>"><?= $this->e($s->nominativo) ?></a></strong><?= $s->indirizzo !== '' ? '<br><span class="sottotitolo">' . $this->e($s->indirizzo) . '</span>' : '' ?></p>
+       <?php endforeach; ?>
+     <?php endif; ?>
+   </section>
+diff --git a/gestionale/gestionale/templates/area/sede.php b/gestionale/gestionale/templates/area/sede.php
+new file mode 100644
+index 0000000..8c58667
+--- /dev/null
++++ b/gestionale/gestionale/templates/area/sede.php
+@@ -0,0 +1,96 @@
++<style>
++.gst-scorri{overflow-x:auto;margin:8px 0 4px}
++.gst-tab{border-collapse:collapse;width:100%;font-size:.92em}
++.gst-tab th,.gst-tab td{border:1px solid var(--linea);padding:6px 8px;text-align:left;vertical-align:top}
++.gst-tab th{font-weight:600}
++.gst-elenco{list-style:none;padding:0;margin:6px 0 16px}
++.gst-elenco li{margin:4px 0}
++</style>
++<p><a href="<?= $this->e($urlElencoSedi) ?>">← Tutte le sedi</a></p>
++<h1><?= $this->e($sede->nominativo) ?></h1>
++<?php if ($sede->indirizzo !== ''): ?><p><?= $this->e($sede->indirizzo) ?></p><?php endif; ?>
++<?php if ($sede->tecnico !== ''): ?><p class="sottotitolo">Tecnico addetto: <?= $this->e($sede->tecnico) ?></p><?php endif; ?>
++
++<h2>Periodi di monitoraggio</h2>
++<?php if (!$periodi): ?>
++  <p class="vuoto">Il monitoraggio di questa sede non è ancora iniziato.</p>
++<?php else: ?>
++  <div class="gst-scorri"><table class="gst-tab">
++    <thead><tr><th>Periodo</th><th>Inizio</th><th>Fine</th><th>Rapporto di prova</th></tr></thead>
++    <tbody>
++    <?php foreach ($periodi as $p): $d = $rapportiPeriodo[(int) $p->id] ?? null; ?>
++      <tr>
++        <td><?= (int) $p->numero ?>°</td>
++        <td><?= $this->e($this->data($p->dataInizio)) ?></td>
++        <td><?= $this->e($this->data($p->dataFine)) ?></td>
++        <td><?= $d ? '<a href="' . $this->e($urlScarica($d)) . '">' . $this->e($d->nomeOriginale) . '</a>' : '<span class="vuoto">non ancora disponibile</span>' ?></td>
++      </tr>
++    <?php endforeach; ?>
++    </tbody>
++  </table></div>
++
++  <h2>Risultati per punto di monitoraggio</h2>
++  <?php if (!$riepilogo): ?>
++    <p class="vuoto">Nessun punto di monitoraggio inserito.</p>
++  <?php else: ?>
++    <div class="gst-scorri"><table class="gst-tab">
++      <thead><tr><th>Punto</th><th>Locale</th>
++        <?php foreach ($periodi as $p): ?><th>Concentrazione <?= (int) $p->numero ?>° periodo (Bq/m³)</th><?php endforeach; ?>
++        <th>Media annua (Bq/m³)</th></tr></thead>
++      <tbody>
++      <?php foreach ($riepilogo as $q): ?>
++        <tr>
++          <td><?= (int) $q['punto'] ?></td>
++          <td><?= $this->e($q['locale']) ?></td>
++          <?php foreach ($periodi as $p): $m = $q['misure'][$p->numero] ?? null; ?>
++            <td><?= $m && $m->concentrazione !== null ? $this->e($this->numero($m->concentrazione) . ($m->incertezza !== null ? ' ± ' . $this->numero($m->incertezza) : '')) : '–' ?></td>
++          <?php endforeach; ?>
++          <td><?= $q['media'] ? '<strong>' . $this->e($this->numero($q['media']['media']) . ($q['media']['incertezza'] !== null ? ' ± ' . $this->numero($q['media']['incertezza']) : '')) . '</strong>' : '–' ?></td>
++        </tr>
++      <?php endforeach; ?>
++      </tbody>
++    </table></div>
++
++    <h2>Dettaglio dei locali</h2>
++    <?php foreach ($periodi as $p): $misure = $misurePerPeriodo[(int) $p->id] ?? []; if (!$misure) { continue; } ?>
++      <h3><?= (int) $p->numero ?>° periodo (<?= $this->e($this->data($p->dataInizio)) ?> – <?= $this->e($this->data($p->dataFine)) ?>)</h3>
++      <div class="gst-scorri"><table class="gst-tab">
++        <thead><tr><th>Punto</th><th>CR-39</th><th>Locale</th><th>Piano</th><th>Pareti</th><th>Pavimento</th><th>Finestre</th><th>Aerazione</th><th>Altezza soffitto (m)</th><th>Intervento di risanamento</th><th>Note</th></tr></thead>
++        <tbody>
++        <?php foreach ($misure as $m): ?>
++          <tr>
++            <td><?= (int) $m->numeroPunto ?></td>
++            <td><?= $this->e($m->cr39) ?></td>
++            <td><?= $this->e($m->locale) ?></td>
++            <td><?= $this->e($m->piano) ?></td>
++            <td><?= $this->e($m->pareti ? implode(', ', $m->pareti) : '–') ?></td>
++            <td><?= $this->e($m->pavimento ? implode(', ', $m->pavimento) : '–') ?></td>
++            <td><?= $this->e($m->finestre === '' ? '–' : ($m->finestre === 'si' ? 'Sì' : 'No')) ?></td>
++            <td><?= $this->e($m->aerazione === '' ? '–' : $m->aerazione) ?></td>
++            <td><?= $this->e($this->numero($m->altezzaSoffitto)) ?></td>
++            <td><?= $this->e($m->interventoRisanamento === '' ? '–' : ($m->interventoRisanamento === 'si' ? 'Sì' : 'No')) ?></td>
++            <td><?= $this->e($m->note) ?></td>
++          </tr>
++        <?php endforeach; ?>
++        </tbody>
++      </table></div>
++    <?php endforeach; ?>
++    <p class="nota">Legenda — Pareti: T contatto con il terreno, L contatto con altri locali, CA cavedio areato, A altro. Pavimento: come le pareti, più G galleggiante. Aerazione: RI+RA riscaldamento + raffreddamento, RI riscaldamento, RA raffreddamento, N nessuno.</p>
++  <?php endif; ?>
++
++  <h2>Documenti</h2>
++  <?php
++  $haDocumenti = false;
++  foreach (\Gestionale\Domain\CategoriaDocumento::GENERALI as $cat):
++      $docs = $documenti[$cat] ?? [];
++      if (!$docs) { continue; }
++      $haDocumenti = true; ?>
++    <h3><?= $this->e(\Gestionale\Domain\CategoriaDocumento::etichetta($cat)) ?></h3>
++    <ul class="gst-elenco">
++      <?php foreach ($docs as $d): ?>
++        <li><a href="<?= $this->e($urlScarica($d)) ?>"><?= $this->e($d->nomeOriginale) ?></a> <span class="nota">(<?= $this->e($this->dimensione($d->dimensione)) ?>)</span></li>
++      <?php endforeach; ?>
++    </ul>
++  <?php endforeach; ?>
++  <?php if (!$haDocumenti): ?><p class="vuoto">Nessun documento disponibile per ora.</p><?php endif; ?>
++<?php endif; ?>
+diff --git a/gestionale/gestionale/templates/area/sedi.php b/gestionale/gestionale/templates/area/sedi.php
+index 98182ad..9b87a8f 100644
+--- a/gestionale/gestionale/templates/area/sedi.php
++++ b/gestionale/gestionale/templates/area/sedi.php
+@@ -5,9 +5,10 @@
+   <div class="blocchi">
+     <?php foreach ($sedi as $s): ?>
+       <section class="blocco">
+-        <h2><?= $this->e($s->nominativo) ?></h2>
++        <h2><a href="<?= $this->e($urlSede($s)) ?>"><?= $this->e($s->nominativo) ?></a></h2>
+         <?php if ($s->indirizzo !== ''): ?><p><?= $this->e($s->indirizzo) ?></p><?php endif; ?>
+         <?php if ($s->tecnico !== ''): ?><p class="sottotitolo">Tecnico addetto: <?= $this->e($s->tecnico) ?></p><?php endif; ?>
++        <p><a href="<?= $this->e($urlSede($s)) ?>">Rapporto di prova e documenti →</a></p>
+       </section>
+     <?php endforeach; ?>
+   </div>
+diff --git a/gestionale/gestionale/tests/Doppi.php b/gestionale/gestionale/tests/Doppi.php
+index ba3c454..ef39c95 100644
+--- a/gestionale/gestionale/tests/Doppi.php
++++ b/gestionale/gestionale/tests/Doppi.php
+@@ -4,6 +4,15 @@ namespace Gestionale\Tests;
+ use Gestionale\Application\AccountGateway;
+ use Gestionale\Application\UtenteCorrente;
+ use Gestionale\Domain\Cliente;
++use Gestionale\Application\ArchivioFile;
++use Gestionale\Domain\Documento;
++use Gestionale\Domain\Misurazione;
++use Gestionale\Domain\Periodo;
++use Gestionale\Domain\RapportoProva;
++use Gestionale\Domain\Repository\DocumentoRepository;
++use Gestionale\Domain\Repository\MisurazioneRepository;
++use Gestionale\Domain\Repository\PeriodoRepository;
++use Gestionale\Domain\Repository\RapportoRepository;
+ use Gestionale\Domain\Referente;
+ use Gestionale\Domain\Repository\ReferenteRepository;
+ use Gestionale\Domain\Repository\SedeRepository;
+@@ -77,6 +86,12 @@ final class MemoriaSedeRepository implements SedeRepository
+ 
+     public function trova(int $id): ?Sede { return $this->sedi[$id] ?? null; }
+ 
++    public function trovaPerUuid(string $uuid): ?Sede
++    {
++        foreach ($this->sedi as $s) { if ($s->uuid === $uuid) { return $s; } }
++        return null;
++    }
++
+     public function tutteDelCliente(int $clienteId): array
+     {
+         $sue = array_values(array_filter($this->sedi, fn($s) => $s->clienteId === $clienteId));
+@@ -92,6 +107,141 @@ final class MemoriaSedeRepository implements SedeRepository
+     }
+ }
+ 
++/** Rapporti in memoria. */
++final class MemoriaRapportoRepository implements RapportoRepository
++{
++    /** @var array<int,RapportoProva> */
++    public array $rapporti = [];
++    private int $prossimo = 1;
++
++    public function trova(int $id): ?RapportoProva { return $this->rapporti[$id] ?? null; }
++
++    public function trovaPerSede(int $sedeId): ?RapportoProva
++    {
++        foreach ($this->rapporti as $r) { if ($r->sedeId === $sedeId) { return $r; } }
++        return null;
++    }
++
++    public function salva(RapportoProva $r): RapportoProva
++    {
++        $r->id ??= $this->prossimo++;
++        $this->rapporti[$r->id] = $r;
++        return $r;
++    }
++}
++
++/** Periodi in memoria. */
++final class MemoriaPeriodoRepository implements PeriodoRepository
++{
++    /** @var array<int,Periodo> */
++    public array $periodi = [];
++    private int $prossimo = 1;
++
++    public function trova(int $id): ?Periodo { return $this->periodi[$id] ?? null; }
++
++    public function tuttiDelRapporto(int $rapportoId): array
++    {
++        $sui = array_values(array_filter($this->periodi, fn($p) => $p->rapportoId === $rapportoId));
++        usort($sui, fn($a, $b) => $a->numero <=> $b->numero);
++        return $sui;
++    }
++
++    public function salva(Periodo $p): Periodo
++    {
++        $p->id ??= $this->prossimo++;
++        $this->periodi[$p->id] = $p;
++        return $p;
++    }
++}
++
++/** Misurazioni in memoria. */
++final class MemoriaMisurazioneRepository implements MisurazioneRepository
++{
++    /** @var array<int,Misurazione> */
++    public array $misurazioni = [];
++    private int $prossimo = 1;
++
++    public function trova(int $id): ?Misurazione { return $this->misurazioni[$id] ?? null; }
++
++    public function trovaPerPunto(int $periodoId, int $numeroPunto): ?Misurazione
++    {
++        foreach ($this->misurazioni as $m) {
++            if ($m->periodoId === $periodoId && $m->numeroPunto === $numeroPunto) { return $m; }
++        }
++        return null;
++    }
++
++    public function tutteDelPeriodo(int $periodoId): array
++    {
++        $sue = array_values(array_filter($this->misurazioni, fn($m) => $m->periodoId === $periodoId));
++        usort($sue, fn($a, $b) => $a->numeroPunto <=> $b->numeroPunto);
++        return $sue;
++    }
++
++    public function salva(Misurazione $m): Misurazione
++    {
++        $m->id ??= $this->prossimo++;
++        $this->misurazioni[$m->id] = $m;
++        return $m;
++    }
++
++    public function elimina(int $id): void { unset($this->misurazioni[$id]); }
++}
++
++/** Documenti (solo metadati) in memoria. */
++class MemoriaDocumentoRepository implements DocumentoRepository
++{
++    /** @var array<int,Documento> */
++    public array $documenti = [];
++    private int $prossimo = 1;
++
++    public function trova(int $id): ?Documento { return $this->documenti[$id] ?? null; }
++
++    public function trovaPerUuid(string $uuid): ?Documento
++    {
++        foreach ($this->documenti as $d) { if ($d->uuid === $uuid) { return $d; } }
++        return null;
++    }
++
++    public function tuttiDelRapporto(int $rapportoId): array
++    {
++        return array_values(array_filter($this->documenti, fn($d) => $d->rapportoId === $rapportoId));
++    }
++
++    public function salva(Documento $d): Documento
++    {
++        $d->id ??= $this->prossimo++;
++        $this->documenti[$d->id] = $d;
++        return $d;
++    }
++
++    public function elimina(int $id): void { unset($this->documenti[$id]); }
++}
++
++/** Come MemoriaDocumentoRepository ma si rompe al salvataggio (per provare che non restano file orfani). */
++final class DocumentoRepositoryRotto extends MemoriaDocumentoRepository
++{
++    public function salva(Documento $d): Documento { throw new \RuntimeException('database spento'); }
++}
++
++/** Archivio file in memoria: tiene l'elenco dei nomi conservati. */
++final class ArchivioFinto implements ArchivioFile
++{
++    /** @var array<string,true> */
++    public array $conservati = [];
++
++    public function salva(string $percorsoTemporaneo): string
++    {
++        $nome = bin2hex(random_bytes(20));
++        $this->conservati[$nome] = true;
++        return $nome;
++    }
++
++    public function elimina(string $nome): void { unset($this->conservati[$nome]); }
++
++    public function percorso(string $nome): ?string { return isset($this->conservati[$nome]) ? "/archivio/$nome" : null; }
++}
++
+ /** Simula un database che si rompe al salvataggio. */
+ final class RepositoryRotto extends MemoriaClienteRepository
+ {
+diff --git a/gestionale/gestionale/tests/run.php b/gestionale/gestionale/tests/run.php
+index dad6aed..f0a36b3 100644
+--- a/gestionale/gestionale/tests/run.php
++++ b/gestionale/gestionale/tests/run.php
+@@ -8,12 +8,15 @@ require __DIR__ . '/Doppi.php';
+ 
+ use Gestionale\Application\ClienteCorrente;
+ use Gestionale\Application\ClienteService;
++use Gestionale\Application\DocumentoService;
++use Gestionale\Application\MisurazioneService;
++use Gestionale\Application\RapportoService;
+ use Gestionale\Application\ReferenteService;
+ use Gestionale\Application\SedeService;
+ use Gestionale\Domain\Eccezioni\DatiNonValidi;
+ use Gestionale\Domain\Eccezioni\NonTrovato;
+ use Gestionale\Presentazione\View;
+-use Gestionale\Tests\{AccountFinto, MemoriaClienteRepository, MemoriaReferenteRepository, MemoriaSedeRepository, RepositoryRotto, UtenteFinto};
++use Gestionale\Tests\{AccountFinto, ArchivioFinto, DocumentoRepositoryRotto, MemoriaClienteRepository, MemoriaDocumentoRepository, MemoriaMisurazioneRepository, MemoriaPeriodoRepository, MemoriaRapportoRepository, MemoriaReferenteRepository, MemoriaSedeRepository, RepositoryRotto, UtenteFinto};
+ 
+ $ok = 0; $ko = 0;
+ function prova(string $nome, callable $f): void
+@@ -60,6 +63,37 @@ function nuovoServizioSedi(): array
+     $repo = new MemoriaSedeRepository();
+     return [new SedeService($repo, $repoClienti), $repo, (int) $a->id, (int) $b->id];
+ }
++/**
++ * Un "mondo" completo per i test dei rapporti: due clienti (A e B), una sede ciascuno e tutti i servizi.
++ * @return array<string,mixed>
++ */
++function mondo(?UtenteFinto $utente = null, ?MemoriaDocumentoRepository $repoDoc = null): array
++{
++    [$clienti, $repoClienti] = nuovoServizio();
++    $a = $clienti->crea(['nome' => 'Rossi Srl', 'email' => 'a@rossi.it'])['cliente'];
++    $b = $clienti->crea(['nome' => 'Bianchi Spa', 'email' => 'b@bianchi.it'])['cliente'];
++    $repoSedi = new MemoriaSedeRepository();
++    $sedi = new SedeService($repoSedi, $repoClienti);
++    $sa = $sedi->aggiungi((int) $a->id, ['nominativo' => 'Sede Rossi']);
++    $sb = $sedi->aggiungi((int) $b->id, ['nominativo' => 'Sede Bianchi']);
++    $rapporti = new RapportoService(new MemoriaRapportoRepository(), new MemoriaPeriodoRepository(), $sedi);
++    $misure = new MisurazioneService(new MemoriaMisurazioneRepository(), $rapporti);
++    $archivio = new ArchivioFinto();
++    $utente ??= new UtenteFinto(0);
++    $documenti = new DocumentoService($repoDoc ?? new MemoriaDocumentoRepository(), $archivio, $rapporti, $utente, new ClienteCorrente($repoClienti, $utente));
++    return ['a' => (int) $a->id, 'b' => (int) $b->id, 'userA' => $a->userId, 'userB' => $b->userId,
++        'sa' => (int) $sa->id, 'sb' => (int) $sb->id, 'sedi' => $sedi, 'rapporti' => $rapporti, 'misure' => $misure,
++        'documenti' => $documenti, 'archivio' => $archivio, 'clienti' => $repoClienti];
++}
++/** Crea un file temporaneo vero con il contenuto dato (per provare il controllo dei formati). */
++function fileProva(string $contenuto): string
++{
++    $p = tempnam(sys_get_temp_dir(), 'gst');
++    file_put_contents($p, $contenuto);
++    return $p;
++}
++const PDF_VERO = "%PDF-1.4\n1 0 obj<<>>endobj\n";
++const JPG_VERO = "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01";
+ $validi = ['nome' => 'Rossi Srl', 'indirizzo' => 'Via Roma 1, Verona', 'email' => 'Info@Rossi.it', 'telefono' => '045 123456'];
+ 
+ echo "Creazione cliente\n";
+@@ -272,6 +306,284 @@ prova('cliente inesistente', function () use ($sede) {
+     lancia(NonTrovato::class, fn() => $s->elenco(999));
+ });
+ 
++echo "Periodi del rapporto di prova\n";
++prova('il primo periodo vuole inizio e fine, e crea il rapporto', function () {
++    $m = mondo();
++    uguale(null, $m['rapporti']->rapporto($m['a'], $m['sa']), 'prima nessun rapporto');
++    $e = lancia(DatiNonValidi::class, fn() => $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_fine' => '2026-12-01']));
++    uguale(true, isset($e->errori['data_inizio']));
++    $p = $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-01']);
++    uguale(1, $p->numero);
++    uguale(true, $m['rapporti']->rapporto($m['a'], $m['sa']) !== null);
++});
++prova('i periodi successivi hanno solo la fine: l’inizio è la fine del precedente', function () {
++    $m = mondo();
++    $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-01']);
++    $p2 = $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '1999-01-01', 'data_fine' => '2027-06-01']); // l'inizio passato viene ignorato
++    uguale('2026-12-01', $p2->dataInizio);
++    uguale(2, $p2->numero);
++    $p3 = $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_fine' => '2027-12-01']);
++    uguale('2027-06-01', $p3->dataInizio);
++    uguale(3, count($m['rapporti']->periodi($m['a'], $m['sa'])));
++});
++prova('la fine deve seguire l’inizio; le date devono essere vere', function () {
++    $m = mondo();
++    $e = lancia(DatiNonValidi::class, fn() => $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-06-01']));
++    uguale(true, isset($e->errori['data_fine']), 'stesso giorno');
++    $e = lancia(DatiNonValidi::class, fn() => $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-02-31', 'data_fine' => '2026-12-01']));
++    uguale(true, isset($e->errori['data_inizio']), '31 febbraio');
++    $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-01']);
++    $e = lancia(DatiNonValidi::class, fn() => $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_fine' => '2026-11-30']));
++    uguale(true, isset($e->errori['data_fine']), 'fine prima dell’inizio ereditato');
++    uguale(1, count($m['rapporti']->periodi($m['a'], $m['sa'])), 'niente periodi a metà');
++});
++prova('spostare la fine di un periodo sposta l’inizio del successivo', function () {
++    $m = mondo();
++    $p1 = $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-01']);
++    $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_fine' => '2027-06-01']);
++    $m['rapporti']->modificaPeriodo($m['a'], $m['sa'], (int) $p1->id, ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-15', 'data_invio_lab' => '2026-12-20']);
++    [$x, $y] = $m['rapporti']->periodi($m['a'], $m['sa']);
++    uguale('2026-12-15', $y->dataInizio);
++    uguale('2026-12-20', $x->dataInvioLab);
++    $e = lancia(DatiNonValidi::class, fn() => $m['rapporti']->modificaPeriodo($m['a'], $m['sa'], (int) $p1->id, ['data_inizio' => '2026-06-01', 'data_fine' => '2027-06-01']));
++    uguale(true, isset($e->errori['data_fine']), 'non può superare la fine del successivo');
++});
++prova('solo il primo periodo ha un inizio modificabile', function () {
++    $m = mondo();
++    $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-01']);
++    $p2 = $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_fine' => '2027-06-01']);
++    $m['rapporti']->modificaPeriodo($m['a'], $m['sa'], (int) $p2->id, ['data_inizio' => '2000-01-01', 'data_fine' => '2027-07-01']);
++    uguale('2026-12-01', $m['rapporti']->periodo($m['a'], $m['sa'], (int) $p2->id)->dataInizio);
++});
++prova('un periodo non si tocca passando da un altro cliente o da un’altra sede', function () {
++    $m = mondo();
++    $p = $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-06-01', 'data_fine' => '2026-12-01']);
++    lancia(NonTrovato::class, fn() => $m['rapporti']->periodo($m['b'], $m['sa'], (int) $p->id));  // sede di A col cliente B
++    lancia(NonTrovato::class, fn() => $m['rapporti']->periodo($m['b'], $m['sb'], (int) $p->id));  // periodo di A dalla sede di B
++    lancia(NonTrovato::class, fn() => $m['rapporti']->modificaPeriodo($m['b'], $m['sb'], (int) $p->id, ['data_fine' => '2027-01-01']));
++    lancia(NonTrovato::class, fn() => $m['rapporti']->aggiungiPeriodo($m['b'], $m['sa'], ['data_inizio' => '2026-01-01', 'data_fine' => '2026-02-01']));
++});
++
++echo "Punti di monitoraggio\n";
++$punto = ['numero_punto' => '1', 'cr39' => 'CR-001', 'locale' => 'Magazzino', 'piano' => '-1', 'pareti' => ['L', 'T'], 'pavimento' => ['T'],
++    'finestre' => 'no', 'aerazione' => 'RI', 'altezza_soffitto' => '2,70', 'concentrazione' => '245,5', 'incertezza' => '30', 'intervento_risanamento' => 'no', 'note' => ''];
++function conPeriodi(int $quanti = 1): array
++{
++    $m = mondo();
++    $ids = [];
++    $ids[] = (int) $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-01-01', 'data_fine' => '2026-07-01'])->id;
++    for ($i = 2; $i <= $quanti; $i++) {
++        $ids[] = (int) $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_fine' => (2026 + intdiv($i, 2)) . '-' . ($i % 2 ? '07' : '01') . '-01'])->id;
++    }
++    return [$m, $ids];
++}
++prova('aggiunge un punto: virgole decimali, sigle in ordine di legenda', function () use ($punto) {
++    [$m, [$p]] = conPeriodi();
++    $x = $m['misure']->aggiungi($m['a'], $m['sa'], $p, $punto);
++    uguale(245.5, $x->concentrazione);
++    uguale(2.7, $x->altezzaSoffitto);
++    uguale(['T', 'L'], $x->pareti, 'ordine della legenda');
++    uguale('RI', $x->aerazione);
++});
++prova('solo il numero del punto è obbligatorio; il resto può restare vuoto', function () {
++    [$m, [$p]] = conPeriodi();
++    $x = $m['misure']->aggiungi($m['a'], $m['sa'], $p, ['numero_punto' => '7']);
++    uguale(null, $x->concentrazione);
++    uguale([], $x->pareti);
++    $e = lancia(DatiNonValidi::class, fn() => $m['misure']->aggiungi($m['a'], $m['sa'], $p, ['locale' => 'Senza numero']));
++    uguale(true, isset($e->errori['numero_punto']));
++});
++prova('rifiuta dati sbagliati: sigle inventate, numeri negativi o non numeri, incertezza senza concentrazione', function () use ($punto) {
++    [$m, [$p]] = conPeriodi();
++    foreach ([['pareti' => ['XX']], ['pavimento' => ['Z']], ['finestre' => 'forse'], ['aerazione' => 'AC'], ['concentrazione' => '-5'],
++              ['concentrazione' => 'abc'], ['altezza_soffitto' => '500'], ['numero_punto' => '0'], ['numero_punto' => '1.5'], ['locale' => str_repeat('x', 191)]] as $guasto) {
++        lancia(DatiNonValidi::class, fn() => $m['misure']->aggiungi($m['a'], $m['sa'], $p, $guasto + $punto));
++    }
++    $e = lancia(DatiNonValidi::class, fn() => $m['misure']->aggiungi($m['a'], $m['sa'], $p, ['concentrazione' => '', 'incertezza' => '5'] + $punto));
++    uguale(true, isset($e->errori['incertezza']));
++    uguale(0, count($m['misure']->elenco($m['a'], $m['sa'], $p)), 'nulla salvato');
++});
++prova('lo stesso numero di punto non si ripete nello stesso periodo (ma sì in un altro)', function () use ($punto) {
++    [$m, [$p1, $p2]] = conPeriodi(2);
++    $x = $m['misure']->aggiungi($m['a'], $m['sa'], $p1, $punto);
++    $e = lancia(DatiNonValidi::class, fn() => $m['misure']->aggiungi($m['a'], $m['sa'], $p1, $punto));
++    uguale(true, isset($e->errori['numero_punto']));
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p2, $punto);
++    $m['misure']->modifica($m['a'], $m['sa'], $p1, (int) $x->id, ['locale' => 'Cantina'] + $punto); // stesso punto, lo stesso record: va bene
++    uguale('Cantina', $m['misure']->trova($m['a'], $m['sa'], $p1, (int) $x->id)->locale);
++});
++prova('una misurazione non si tocca da un altro cliente né da un altro periodo', function () use ($punto) {
++    [$m, [$p1, $p2]] = conPeriodi(2);
++    $x = $m['misure']->aggiungi($m['a'], $m['sa'], $p1, $punto);
++    lancia(NonTrovato::class, fn() => $m['misure']->trova($m['b'], $m['sa'], $p1, (int) $x->id));
++    lancia(NonTrovato::class, fn() => $m['misure']->modifica($m['a'], $m['sa'], $p2, (int) $x->id, $punto)); // periodo sbagliato
++    lancia(NonTrovato::class, fn() => $m['misure']->elimina($m['b'], $m['sb'], $p1, (int) $x->id));
++    $m['misure']->elimina($m['a'], $m['sa'], $p1, (int) $x->id);
++    uguale(0, count($m['misure']->elenco($m['a'], $m['sa'], $p1)));
++});
++prova('copia i punti dal periodo precedente senza CR-39 né concentrazioni', function () use ($punto) {
++    [$m, [$p1, $p2]] = conPeriodi(2);
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p1, $punto);
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p1, ['numero_punto' => '2', 'locale' => 'Ufficio'] + $punto);
++    uguale(2, $m['misure']->copiaPuntiDalPrecedente($m['a'], $m['sa'], $p2));
++    $copie = $m['misure']->elenco($m['a'], $m['sa'], $p2);
++    uguale('Magazzino', $copie[0]->locale);
++    uguale(['T', 'L'], $copie[0]->pareti);
++    uguale('', $copie[0]->cr39);
++    uguale(null, $copie[0]->concentrazione);
++    uguale('', $copie[0]->interventoRisanamento);
++    lancia(DatiNonValidi::class, fn() => $m['misure']->copiaPuntiDalPrecedente($m['a'], $m['sa'], $p2)); // non più vuoto
++    lancia(DatiNonValidi::class, fn() => $m['misure']->copiaPuntiDalPrecedente($m['a'], $m['sa'], $p1)); // il primo non ha precedente
++});
++prova('riepilogo con media annua e incertezza in quadratura', function () use ($punto) {
++    [$m, [$p1, $p2]] = conPeriodi(2);
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p1, ['concentrazione' => '200', 'incertezza' => '30'] + $punto);
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p2, ['concentrazione' => '300', 'incertezza' => '40'] + $punto);
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p2, ['numero_punto' => '2', 'concentrazione' => '100', 'incertezza' => ''] + $punto);
++    $r = $m['misure']->riepilogo($m['a'], $m['sa']);
++    uguale([1, 2], array_keys($r));
++    uguale(250.0, $r[1]['media']['media']);
++    uguale(2, $r[1]['media']['periodi']);
++    uguale(round(sqrt(30 ** 2 + 40 ** 2) / 2, 2), $r[1]['media']['incertezza']); // 25
++    uguale(100.0, $r[2]['media']['media'], 'un solo periodo misurato');
++    uguale(null, $r[2]['media']['incertezza'], 'incertezza mancante: non si inventa');
++});
++prova('la media non esiste se nessun periodo ha una concentrazione', function () use ($punto) {
++    [$m, [$p]] = conPeriodi();
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p, ['concentrazione' => '', 'incertezza' => ''] + $punto);
++    uguale(null, $m['misure']->riepilogo($m['a'], $m['sa'])[1]['media']);
++});
++
++echo "Documenti\n";
++prova('carica un rapporto di prova PDF in un periodo e lo sostituisce se ne arriva un altro', function () {
++    [$m, [$p]] = conPeriodi();
++    $d1 = $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', $p, 'rapporto1.pdf', fileProva(PDF_VERO), 100);
++    uguale(36, strlen($d1->uuid));
++    uguale(40, strlen($d1->nomeFile), 'nome casuale su disco');
++    $d2 = $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', $p, 'rapporto2.pdf', fileProva(PDF_VERO), 100);
++    $per = $m['documenti']->rapportiDeiPeriodi($m['a'], $m['sa']);
++    uguale(1, count($per), 'uno solo per periodo');
++    uguale('rapporto2.pdf', $per[$p]->nomeOriginale);
++    uguale(1, count($m['archivio']->conservati), 'il file vecchio è stato tolto dall’archivio');
++});
++prova('ogni periodo ha il suo rapporto di prova', function () {
++    [$m, [$p1, $p2]] = conPeriodi(2);
++    $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', $p1, 'uno.pdf', fileProva(PDF_VERO), 100);
++    $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', $p2, 'due.pdf', fileProva(PDF_VERO), 100);
++    $per = $m['documenti']->rapportiDeiPeriodi($m['a'], $m['sa']);
++    uguale(['uno.pdf', 'due.pdf'], [$per[$p1]->nomeOriginale, $per[$p2]->nomeOriginale]);
++});
++prova('relazione: documento unico (sostituisce); planimetrie, fotografie, misurazioni attive, altro: più documenti', function () {
++    [$m, ] = conPeriodi();
++    $c = fn(string $cat, string $nome, string $contenuto) => $m['documenti']->carica($m['a'], $m['sa'], $cat, null, $nome, fileProva($contenuto), 100);
++    $c('relazione', 'rel1.pdf', PDF_VERO); $c('relazione', 'rel2.pdf', PDF_VERO);
++    $c('planimetria', 'p1.pdf', PDF_VERO); $c('planimetria', 'p2.pdf', PDF_VERO);
++    $c('fotografia', 'f1.jpg', JPG_VERO); $c('fotografia', 'f2.jpeg', JPG_VERO);
++    $c('misurazione_attiva', 'm1.pdf', PDF_VERO); $c('misurazione_attiva', 'm2.pdf', PDF_VERO);
++    $c('altro', 'dati.csv', "a;b\n1;2\n"); $c('altro', 'nota.pdf', PDF_VERO);
++    $g = $m['documenti']->perCategoria($m['a'], $m['sa']);
++    uguale([1, 2, 2, 2, 2], [count($g['relazione']), count($g['planimetria']), count($g['fotografia']), count($g['misurazione_attiva']), count($g['altro'])]);
++    uguale('rel2.pdf', $g['relazione'][0]->nomeOriginale);
++});
++prova('rifiuta formati non ammessi per la categoria', function () {
++    [$m, [$p]] = conPeriodi();
++    foreach ([['relazione', 'x.docx', "PK\x03\x04"], ['planimetria', 'x.jpg', JPG_VERO], ['fotografia', 'x.pdf', PDF_VERO],
++              ['misurazione_attiva', 'x.xlsx', "PK\x03\x04"], ['altro', 'x.php', '<?php echo 1;'], ['altro', 'x.html', '<html>'], ['altro', 'x.svg', '<svg>'],
++              ['altro', 'x.exe', 'MZ'], ['altro', 'senzaestensione', 'ciao']] as [$cat, $nome, $cont]) {
++        lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], $cat, null, $nome, fileProva($cont), 100));
++    }
++    uguale(0, count($m['archivio']->conservati), 'nessun file conservato');
++});
++prova('rifiuta un file rinominato: l’estensione dice PDF ma il contenuto no', function () {
++    [$m] = conPeriodi();
++    $e = lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'finto.pdf', fileProva('<?php system($_GET[1]);'), 100));
++    uguale(true, isset($e->errori['file']));
++    lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'fotografia', null, 'finta.jpg', fileProva(PDF_VERO), 100));
++});
++prova('l’estensione maiuscola va bene; la doppia estensione conta quella finale', function () {
++    [$m] = conPeriodi();
++    $d = $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'REL.PDF', fileProva(PDF_VERO), 100);
++    uguale('pdf', $d->estensione);
++    lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'rel.pdf.php', fileProva(PDF_VERO), 100));
++});
++prova('rifiuta file vuoti o troppo grandi; il nome con percorso viene ridotto al solo nome', function () {
++    [$m] = conPeriodi();
++    lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'a.pdf', fileProva(PDF_VERO), 0));
++    lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'a.pdf', fileProva(PDF_VERO), DocumentoService::DIMENSIONE_MASSIMA + 1));
++    $d = $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, '../../etc/C:\\temp\\relazione.pdf', fileProva(PDF_VERO), 100);
++    uguale('relazione.pdf', $d->nomeOriginale);
++});
++prova('senza rapporto (nessun periodo) non si caricano documenti', function () {
++    $m = mondo();
++    $e = lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'a.pdf', fileProva(PDF_VERO), 100));
++    uguale(true, isset($e->errori['file']));
++});
++prova('il rapporto di un periodo vuole un periodo di questa sede', function () {
++    [$m, [$p]] = conPeriodi();
++    lancia(DatiNonValidi::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', null, 'a.pdf', fileProva(PDF_VERO), 100));
++    lancia(NonTrovato::class, fn() => $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', 9999, 'a.pdf', fileProva(PDF_VERO), 100));
++    lancia(NonTrovato::class, fn() => $m['documenti']->carica($m['b'], $m['sa'], 'relazione', null, 'a.pdf', fileProva(PDF_VERO), 100)); // sede non sua
++});
++prova('se il database si rompe, il file appena conservato viene tolto', function () {
++    $m = mondo(null, new DocumentoRepositoryRotto());
++    $m['rapporti']->aggiungiPeriodo($m['a'], $m['sa'], ['data_inizio' => '2026-01-01', 'data_fine' => '2026-07-01']);
++    try { $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'a.pdf', fileProva(PDF_VERO), 100); } catch (RuntimeException $e) {}
++    uguale(0, count($m['archivio']->conservati), 'nessun file orfano');
++});
++prova('elimina un documento (file compreso); non uno di un altro cliente', function () {
++    [$m] = conPeriodi();
++    $d = $m['documenti']->carica($m['a'], $m['sa'], 'planimetria', null, 'p.pdf', fileProva(PDF_VERO), 100);
++    lancia(NonTrovato::class, fn() => $m['documenti']->elimina($m['b'], $m['sb'], (int) $d->id));
++    uguale(1, count($m['archivio']->conservati));
++    $m['documenti']->elimina($m['a'], $m['sa'], (int) $d->id);
++    uguale(0, count($m['archivio']->conservati));
++    uguale([], $m['documenti']->perCategoria($m['a'], $m['sa'])['planimetria']);
++});
++prova('download: lo staff scarica tutto, il cliente solo i propri, il visitatore nulla', function () {
++    $m0 = mondo();
++    $m0['rapporti']->aggiungiPeriodo($m0['a'], $m0['sa'], ['data_inizio' => '2026-01-01', 'data_fine' => '2026-07-01']);
++    $d = $m0['documenti']->carica($m0['a'], $m0['sa'], 'relazione', null, 'r.pdf', fileProva(PDF_VERO), 100);
++    $conUtente = function (UtenteFinto $u) use ($m0, $d) {
++        $ctrl = new DocumentoService(new MemoriaDocumentoRepository(), $m0['archivio'], $m0['rapporti'], $u, new ClienteCorrente($m0['clienti'], $u));
++        return $ctrl->puoScaricare($d);
++    };
++    uguale(true,  $conUtente(new UtenteFinto(1, true)), 'staff');
++    uguale(true,  $conUtente(new UtenteFinto($m0['userA'])), 'proprietario');
++    uguale(false, $conUtente(new UtenteFinto($m0['userB'])), 'altro cliente');
++    uguale(false, $conUtente(new UtenteFinto(0)), 'visitatore');
++    uguale(false, $conUtente(new UtenteFinto(555)), 'utente senza cliente');
++});
++prova('percorso del file solo per documenti esistenti; uuid sconosciuto: non trovato', function () {
++    [$m] = conPeriodi();
++    $d = $m['documenti']->carica($m['a'], $m['sa'], 'relazione', null, 'r.pdf', fileProva(PDF_VERO), 100);
++    uguale(true, $m['documenti']->percorso($d) !== null);
++    uguale($d->id, $m['documenti']->trovaPerUuid($d->uuid)->id);
++    lancia(NonTrovato::class, fn() => $m['documenti']->trovaPerUuid('00000000-0000-4000-8000-000000000000'));
++    $m['archivio']->elimina($d->nomeFile);
++    uguale(null, $m['documenti']->percorso($d));
++});
++prova('tipi di file: mime corretti, solo pdf e immagini si aprono nel browser', function () {
++    uguale('application/pdf', Gestionale\Domain\TipoFile::mime('PDF'));
++    uguale('application/octet-stream', Gestionale\Domain\TipoFile::mime('boh'));
++    uguale(true, Gestionale\Domain\TipoFile::inLinea('pdf') && Gestionale\Domain\TipoFile::inLinea('jpg'));
++    uguale(false, Gestionale\Domain\TipoFile::inLinea('docx') || Gestionale\Domain\TipoFile::inLinea('csv') || Gestionale\Domain\TipoFile::inLinea('svg'));
++});
++prova('archivio su disco: nomi non indovinabili, niente percorsi strani, file sparisce davvero', function () {
++    $dir = sys_get_temp_dir() . '/gst-test-' . bin2hex(random_bytes(4));
++    $a = new Gestionale\Infrastructure\File\ArchivioFileDisco(fn() => $dir);
++    $tmp = fileProva('contenuto');
++    $nome = $a->salva($tmp);
++    uguale(1, preg_match('/^[0-9a-f]{40}$/', $nome));
++    uguale('contenuto', file_get_contents($a->percorso($nome)));
++    uguale(null, $a->percorso('../../etc/passwd'), 'niente traversal');
++    uguale(null, $a->percorso(str_repeat('a', 40)), 'inesistente');
++    uguale(true, is_file($dir . '/.htaccess') && is_file($dir . '/index.php'), 'cartella protetta');
++    $a->elimina($nome);
++    uguale(null, $a->percorso($nome));
++    foreach (scandir($dir) as $f) { if ($f !== '.' && $f !== '..') { unlink("$dir/$f"); } }
++    @rmdir($dir);
++});
++
+ echo "Viste\n";
+ prova('le viste escapano i testi (XSS)', function () use ($validi) {
+     $v = new View(__DIR__ . '/../templates');
+@@ -295,16 +607,65 @@ prova('le viste delle sedi escapano i testi e gestiscono l’elenco vuoto', func
+     $v = new View(__DIR__ . '/../templates');
+     $c = new Gestionale\Domain\Cliente(); $c->nome = 'Rossi';
+     foreach (['area/sedi', 'area/panoramica'] as $vista) {
+-        uguale(true, str_contains($v->render($vista, ['cliente' => $c, 'sedi' => []]), 'sedi'), "$vista vuota");
++        uguale(true, str_contains($v->render($vista, ['cliente' => $c, 'sedi' => [], 'urlSede' => fn($s) => '/x']), 'sedi'), "$vista vuota");
+     }
+     $x = new Gestionale\Domain\Sede();
+     $x->nominativo = '<script>alert(1)</script>'; $x->indirizzo = '"><i>x</i>'; $x->tecnico = '<b>Luca</b>';
+     foreach (['area/sedi', 'area/panoramica'] as $vista) {
+-        $html = $v->render($vista, ['cliente' => $c, 'sedi' => [$x]]);
++        $html = $v->render($vista, ['cliente' => $c, 'sedi' => [$x], 'urlSede' => fn($s) => '/area-clienti/sedi/abc/']);
+         uguale(false, str_contains($html, '<script>') || str_contains($html, '<i>x') || str_contains($html, '<b>Luca'), "$vista non escapata");
+         uguale(true, str_contains($html, '&lt;script&gt;'), "$vista mostra il testo");
+     }
+ });
++prova('la pagina della sede (area cliente) mostra tutto ed escapa i testi', function () {
++    [$m, [$p1, $p2]] = conPeriodi(2);
++    $x = ['numero_punto' => '1', 'locale' => '<script>alert(1)</script>', 'concentrazione' => '200', 'incertezza' => '30', 'pareti' => ['T'], 'finestre' => 'si', 'note' => '<b>nota</b>'];
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p1, $x);
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p2, ['concentrazione' => '300', 'incertezza' => '40'] + $x);
++    $m['documenti']->carica($m['a'], $m['sa'], 'rapporto_periodo', $p1, '<i>rapporto</i>.pdf', fileProva(PDF_VERO), 2048);
++    $m['documenti']->carica($m['a'], $m['sa'], 'planimetria', null, 'pianta.pdf', fileProva(PDF_VERO), 2048);
++    $sede = $m['sedi']->trova($m['a'], $m['sa']);
++    $c = new Gestionale\Domain\Cliente(); $c->id = $m['a']; $c->nome = 'Rossi';
++    $periodi = $m['rapporti']->periodi($m['a'], $m['sa']);
++    $misure = [];
++    foreach ($periodi as $p) { $misure[(int) $p->id] = $m['misure']->elenco($m['a'], $m['sa'], (int) $p->id); }
++    $dati = ['cliente' => $c, 'sede' => $sede, 'periodi' => $periodi, 'rapportiPeriodo' => $m['documenti']->rapportiDeiPeriodi($m['a'], $m['sa']),
++        'misurePerPeriodo' => $misure, 'riepilogo' => $m['misure']->riepilogo($m['a'], $m['sa']), 'documenti' => $m['documenti']->perCategoria($m['a'], $m['sa']),
++        'urlSede' => fn($s) => '/s', 'urlElencoSedi' => '/sedi', 'urlScarica' => fn($d) => '/scarica/' . $d->uuid];
++    $html = (new View(__DIR__ . '/../templates'))->render('area/sede', $dati);
++    uguale(true, str_contains($html, '250') && str_contains($html, '1°') && str_contains($html, '2°'), 'media e periodi');
++    uguale(true, str_contains($html, '01/01/2026') && str_contains($html, '/scarica/'), 'date italiane e link');
++    uguale(true, str_contains($html, 'pianta.pdf'), 'documenti generali');
++    uguale(false, str_contains($html, '<script>') || str_contains($html, '<b>nota') || str_contains($html, '<i>rapporto'), 'testi non escapati');
++    $vuota = (new View(__DIR__ . '/../templates'))->render('area/sede', ['periodi' => [], 'riepilogo' => [], 'rapportiPeriodo' => [], 'misurePerPeriodo' => [], 'documenti' => []] + $dati);
++    uguale(true, str_contains($vuota, 'non è ancora iniziato'));
++});
++prova('le pagine admin di rapporto e punti si disegnano (con e senza dati) ed escapano', function () {
++    [$m, [$p1]] = conPeriodi();
++    $m['misure']->aggiungi($m['a'], $m['sa'], $p1, ['numero_punto' => '1', 'locale' => '<img src=x>', 'concentrazione' => '10']);
++    $v = new View(__DIR__ . '/../templates');
++    $c = new Gestionale\Domain\Cliente(); $c->id = $m['a']; $c->nome = 'Rossi <b>';
++    $sede = $m['sedi']->trova($m['a'], $m['sa']);
++    $periodo = $m['rapporti']->periodo($m['a'], $m['sa'], $p1);
++    $comuni = ['cliente' => $c, 'sede' => $sede, 'errori' => [], 'vecchi' => [], 'flash' => null, 'urlAdminPost' => '/p', 'urlPagina' => '/r'];
++    $righePeriodi = [['periodo' => $periodo, 'documento' => null, 'urlDocumento' => null, 'urlMisurazioni' => '/m', 'urlModifica' => '/e']];
++    $sezioni = [['categoria' => 'relazione', 'etichetta' => 'Relazione', 'unico' => true, 'accept' => '.pdf', 'formati' => 'PDF', 'documenti' => []],
++                ['categoria' => 'altro', 'etichetta' => 'Altri documenti', 'unico' => false, 'accept' => '.pdf', 'formati' => 'PDF', 'documenti' => []]];
++    foreach ([null, $periodo] as $modifica) {
++        $h = $v->render('admin/rapporto', $comuni + ['righePeriodi' => $righePeriodi, 'haPeriodi' => true, 'modifica' => $modifica, 'sezioni' => $sezioni,
++            'riepilogo' => $m['misure']->riepilogo($m['a'], $m['sa']), 'maxUpload' => '8 MB', 'urlSedi' => '/sedi', 'campiPeriodo' => '', 'nonceCarica' => 'n', 'nonceElimina' => 'n']);
++        uguale(false, str_contains($h, '<img src=x>') || str_contains($h, 'Rossi <b>'), 'admin/rapporto non escapato');
++    }
++    $h = $v->render('admin/rapporto', $comuni + ['righePeriodi' => [], 'haPeriodi' => false, 'modifica' => null, 'sezioni' => [], 'riepilogo' => [],
++        'maxUpload' => '8 MB', 'urlSedi' => '/sedi', 'campiPeriodo' => '', 'nonceCarica' => 'n', 'nonceElimina' => 'n']);
++    uguale(true, str_contains($h, 'Crea il primo periodo') && str_contains($h, 'name="data_inizio"'));
++    $mis = $m['misure']->elenco($m['a'], $m['sa'], $p1)[0];
++    foreach ([null, $mis] as $modifica) {
++        $h = $v->render('admin/misurazioni', $comuni + ['periodo' => $periodo, 'righe' => [['m' => $mis, 'urlModifica' => '/e']], 'modifica' => $modifica,
++            'puoCopiare' => false, 'urlRapporto' => '/rap', 'campiSicurezza' => '', 'nonceElimina' => 'n', 'nonceCopia' => 'n']);
++        uguale(false, str_contains($h, '<img src=x>'), 'admin/misurazioni non escapato');
++    }
++});
+ prova('il layout si disegna con e senza cliente', function () use ($validi) {
+     $v = new View(__DIR__ . '/../templates');
+     $c = new Gestionale\Domain\Cliente(); $c->nome = 'Rossi';
